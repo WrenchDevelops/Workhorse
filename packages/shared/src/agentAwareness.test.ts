@@ -96,7 +96,7 @@ describe("projectThreadAwareness", () => {
     expect(state).toMatchObject({
       phase: "running",
       headline: "Agent is working",
-      detail: "Codex is active.",
+      detail: "Codex · Fix failing CI",
       modelTitle: "gpt-5.4",
       deepLink: "/threads/env-1/thread-1",
     });

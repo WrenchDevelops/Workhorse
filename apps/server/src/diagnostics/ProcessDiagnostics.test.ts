@@ -208,6 +208,7 @@ describe("ProcessDiagnostics", () => {
       const diagnostics = yield* Effect.service(ProcessDiagnostics.ProcessDiagnostics).pipe(
         Effect.flatMap((pd) => pd.read),
         Effect.provide(layer),
+        Effect.provideService(HostProcessPlatform, "linux"),
       );
 
       expect(diagnostics.processes.map((process) => process.pid)).toEqual([4242]);
@@ -278,6 +279,7 @@ describe("ProcessDiagnostics", () => {
       const result = yield* Effect.service(ProcessDiagnostics.ProcessDiagnostics).pipe(
         Effect.flatMap((pd) => pd.signal({ pid: 4242, signal: "SIGINT" })),
         Effect.provide(layer),
+        Effect.provideService(HostProcessPlatform, "linux"),
       );
 
       expect(result).toEqual({
@@ -286,6 +288,64 @@ describe("ProcessDiagnostics", () => {
         signaled: false,
         message: Option.some("Process 4242 is not a live descendant of the T3 server."),
       });
+    }),
+  );
+
+  it.effect("queries Windows processes with a single CIM pass", () =>
+    Effect.gen(function* () {
+      const commands: Array<{ readonly command: string; readonly args: ReadonlyArray<string> }> =
+        [];
+      const spawnerLayer = Layer.succeed(
+        ChildProcessSpawner.ChildProcessSpawner,
+        ChildProcessSpawner.make((command) => {
+          const childProcess = command as unknown as {
+            readonly command: string;
+            readonly args: ReadonlyArray<string>;
+          };
+          commands.push({ command: childProcess.command, args: childProcess.args });
+          return Effect.succeed(
+            mockHandle({
+              stdout: JSON.stringify([
+                {
+                  ProcessId: process.pid,
+                  ParentProcessId: 1,
+                  Name: "node.exe",
+                  CommandLine: "t3 server",
+                  Status: null,
+                  WorkingSetSize: 1024,
+                },
+                {
+                  ProcessId: 4242,
+                  ParentProcessId: process.pid,
+                  Name: "agent.exe",
+                  CommandLine: "codex app-server",
+                  Status: "OK",
+                  WorkingSetSize: 2048,
+                },
+              ]),
+            }),
+          );
+        }),
+      );
+
+      const rows = yield* ProcessDiagnostics.readProcessRows.pipe(
+        Effect.provide(spawnerLayer),
+        Effect.provideService(HostProcessPlatform, "win32"),
+      );
+
+      expect(rows.map((row) => row.pid)).toEqual([process.pid, 4242]);
+      expect(rows[1]).toMatchObject({
+        pid: 4242,
+        ppid: process.pid,
+        cpuPercent: 0,
+        rssBytes: 2048,
+        command: "codex app-server",
+      });
+      expect(commands).toHaveLength(1);
+      expect(commands[0]?.command).toBe("powershell.exe");
+      expect(commands[0]?.args[0]).toBe("-NoProfile");
+      expect(commands[0]?.args[3]).toContain("Get-CimInstance -ClassName Win32_Process");
+      expect(commands[0]?.args[3]).not.toContain("Win32_PerfFormattedData");
     }),
   );
 });

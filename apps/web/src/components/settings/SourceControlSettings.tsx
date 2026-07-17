@@ -1,4 +1,4 @@
-import { ChevronDownIcon, GitPullRequestIcon, RefreshCwIcon } from "lucide-react";
+import { CheckIcon, CopyIcon, ChevronDownIcon, GitPullRequestIcon, RefreshCwIcon } from "lucide-react";
 import * as Duration from "effect/Duration";
 import * as Option from "effect/Option";
 import { useState, type ReactNode } from "react";
@@ -12,14 +12,16 @@ import type {
 } from "@t3tools/contracts";
 import { DEFAULT_UNIFIED_SETTINGS } from "@t3tools/contracts/settings";
 
+import { useCopyToClipboard } from "../../hooks/useCopyToClipboard";
 import { usePrimarySettings, useUpdatePrimarySettings } from "../../hooks/useSettings";
 import { cn } from "../../lib/utils";
-import { usePrimaryEnvironment } from "../../state/environments";
+import { useSettingsEnvironment } from "../../state/environments";
 import { useEnvironmentQuery } from "../../state/query";
 import { sourceControlEnvironment } from "../../state/sourceControl";
 import { Badge } from "../ui/badge";
 import { Button } from "../ui/button";
 import { Collapsible, CollapsibleContent } from "../ui/collapsible";
+import { DraftInput } from "../ui/draft-input";
 import {
   Empty,
   EmptyContent,
@@ -36,8 +38,10 @@ import {
   NumberFieldIncrement,
   NumberFieldInput,
 } from "../ui/number-field";
+import { Select, SelectItem, SelectPopup, SelectTrigger, SelectValue } from "../ui/select";
 import { Switch } from "../ui/switch";
 import { Tooltip, TooltipPopup, TooltipTrigger } from "../ui/tooltip";
+import { toastManager } from "../ui/toast";
 import {
   AzureDevOpsIcon,
   BitbucketIcon,
@@ -48,7 +52,12 @@ import {
   type Icon,
 } from "../Icons";
 import { RedactedSensitiveText } from "./RedactedSensitiveText";
-import { SettingResetButton, SettingsPageContainer, SettingsSection } from "./settingsLayout";
+import {
+  SettingResetButton,
+  SettingsPageContainer,
+  SettingsRow,
+  SettingsSection,
+} from "./settingsLayout";
 
 const EMPTY_DISCOVERY_RESULT: SourceControlDiscoveryResult = {
   versionControlSystems: [],
@@ -69,6 +78,16 @@ const VCS_ICONS: Partial<Record<VcsDriverKind, Icon>> = {
 
 const SOURCE_CONTROL_SKELETON_ROWS = ["primary", "secondary"] as const;
 const GIT_FETCH_INTERVAL_STEP_SECONDS = 5;
+
+type DiscoveryStatusChip = {
+  readonly label: string;
+  readonly variant: "success" | "warning" | "outline";
+};
+
+type SetupCommand = {
+  readonly label: string;
+  readonly command: string;
+};
 
 function durationToSeconds(duration: Duration.Duration): number {
   return Math.round(Duration.toMillis(duration) / 1_000);
@@ -95,6 +114,36 @@ function isVcsNotReady(item: VcsDiscoveryItem | SourceControlProviderDiscoveryIt
   return !isProviderDiscoveryItem(item) && !item.implemented;
 }
 
+function isDiscoveryReady(item: VcsDiscoveryItem | SourceControlProviderDiscoveryItem): boolean {
+  if (isVcsNotReady(item)) return false;
+  if (item.status !== "available") return false;
+  if (isProviderDiscoveryItem(item)) return item.auth.status === "authenticated";
+  return item.implemented;
+}
+
+function needsDiscoverySetup(item: VcsDiscoveryItem | SourceControlProviderDiscoveryItem): boolean {
+  if (isVcsNotReady(item)) return false;
+  return !isDiscoveryReady(item);
+}
+
+function discoveryStatusChip(
+  item: VcsDiscoveryItem | SourceControlProviderDiscoveryItem,
+): DiscoveryStatusChip {
+  if (isVcsNotReady(item)) {
+    return { label: "Coming soon", variant: "outline" };
+  }
+  if (isDiscoveryReady(item)) {
+    return { label: "Ready", variant: "success" };
+  }
+  if (item.status !== "available") {
+    return { label: "Not installed", variant: "warning" };
+  }
+  if (isProviderDiscoveryItem(item) && item.auth.status === "unauthenticated") {
+    return { label: "Needs sign-in", variant: "warning" };
+  }
+  return { label: "Needs setup", variant: "warning" };
+}
+
 function authPresentation(auth: SourceControlProviderAuth): {
   readonly label: string;
   readonly badge: "warning" | null;
@@ -106,6 +155,63 @@ function authPresentation(auth: SourceControlProviderAuth): {
     return { label: "Not authenticated", badge: "warning" };
   }
   return { label: "Status unknown", badge: null };
+}
+
+function providerSetupCommands(item: SourceControlProviderDiscoveryItem): ReadonlyArray<SetupCommand> {
+  if (item.status !== "available") {
+    switch (item.kind) {
+      case "github":
+        return [
+          { label: "Install GitHub CLI (Windows)", command: "winget install GitHub.cli" },
+          { label: "Install GitHub CLI (macOS)", command: "brew install gh" },
+        ];
+      case "gitlab":
+        return [
+          { label: "Install GitLab CLI (Windows)", command: "winget install GitLab.cli" },
+          { label: "Install GitLab CLI (macOS)", command: "brew install glab" },
+        ];
+      case "azure-devops":
+        return [
+          { label: "Install Azure CLI (Windows)", command: "winget install Microsoft.AzureCLI" },
+          { label: "Add Azure DevOps extension", command: "az extension add --name azure-devops" },
+        ];
+      case "bitbucket":
+        return [];
+      default:
+        return [];
+    }
+  }
+
+  switch (item.kind) {
+    case "github":
+      return [
+        { label: "Sign in with GitHub CLI", command: "gh auth login" },
+        {
+          label: "Or set a token for the T3 server process",
+          command: '$env:GH_TOKEN = "ghp_..."  # then restart T3',
+        },
+      ];
+    case "gitlab":
+      return [{ label: "Sign in with GitLab CLI", command: "glab auth login" }];
+    case "azure-devops":
+      return [
+        { label: "Sign in to Azure", command: "az login" },
+        { label: "Ensure DevOps extension", command: "az extension add --name azure-devops" },
+      ];
+    case "bitbucket":
+      return [
+        {
+          label: "Set Bitbucket email on the server",
+          command: '$env:T3CODE_BITBUCKET_EMAIL = "you@example.com"',
+        },
+        {
+          label: "Set Bitbucket API token on the server",
+          command: '$env:T3CODE_BITBUCKET_API_TOKEN = "your-token"',
+        },
+      ];
+    default:
+      return [];
+  }
 }
 
 function RedactedAccount(props: { readonly account: string | null }) {
@@ -121,8 +227,7 @@ function RedactedAccount(props: { readonly account: string | null }) {
 
 function itemStatusDot(item: VcsDiscoveryItem | SourceControlProviderDiscoveryItem): string {
   if (isVcsNotReady(item)) return "bg-muted-foreground/35";
-  if (item.status !== "available") return "bg-warning";
-  if (isProviderDiscoveryItem(item) && item.auth.status !== "authenticated") return "bg-warning";
+  if (!isDiscoveryReady(item)) return "bg-warning";
   return "bg-success";
 }
 
@@ -168,7 +273,7 @@ function itemSummary({
   }
 
   if (item.status !== "available") {
-    return <span>Not available on this server: {item.installHint}</span>;
+    return <span>{item.installHint}</span>;
   }
 
   if (auth) {
@@ -186,45 +291,141 @@ function itemSummary({
       );
     }
 
+    const detail = optionLabel(auth.detail);
+    if (detail) {
+      return <span>{detail}</span>;
+    }
+
     if (!item.executable) {
-      return <span>Available. {item.installHint}</span>;
+      return <span>{item.installHint}</span>;
     }
 
     if (auth.status === "unauthenticated") {
       return (
         <span>
-          {item.label} is not authenticated on this server. Sign in or configure credentials using
-          the <code className="rounded bg-muted px-1 py-px text-[11px]">{item.executable}</code>{" "}
-          tool on the server host to enable pull request features.
+          Sign in on the server host with{" "}
+          <code className="rounded bg-muted px-1 py-px text-[11px]">{item.executable}</code>, then
+          rescan. These are not preference toggles — credentials live on the machine running T3.
         </span>
       );
     }
-    return (
-      <span>
-        Could not verify {item.label}. {item.installHint}
-      </span>
-    );
+    return <span>{item.installHint}</span>;
   }
 
-  return <span>Available</span>;
+  return <span>Available on this server.</span>;
+}
+
+function SetupCommandRow({ command }: { readonly command: SetupCommand }) {
+  const { copyToClipboard, isCopied } = useCopyToClipboard({
+    target: "setup command",
+    timeout: 1_200,
+    onCopy: () => {
+      toastManager.add({ type: "success", title: "Copied setup command" });
+    },
+    onError: (error) => {
+      toastManager.add({
+        type: "error",
+        title: "Could not copy",
+        description: error.message,
+      });
+    },
+  });
+
+  return (
+    <div className="flex flex-col gap-1.5 rounded-md border border-border/60 bg-muted/20 px-3 py-2 sm:flex-row sm:items-center sm:justify-between">
+      <div className="min-w-0 space-y-1">
+        <p className="text-[11px] font-medium text-foreground">{command.label}</p>
+        <code className="block break-all font-mono text-[11px] text-muted-foreground">
+          {command.command}
+        </code>
+      </div>
+      <Button
+        type="button"
+        size="sm"
+        variant="outline"
+        className="h-7 shrink-0 gap-1.5 px-2.5 text-xs"
+        onClick={() => copyToClipboard(command.command)}
+        aria-label={isCopied ? `Copied ${command.label}` : `Copy ${command.label}`}
+      >
+        {isCopied ? <CheckIcon className="size-3" /> : <CopyIcon className="size-3" />}
+        {isCopied ? "Copied" : "Copy"}
+      </Button>
+    </div>
+  );
+}
+
+function ProviderSetupPanel({
+  item,
+  onRescan,
+  isRescanning,
+}: {
+  readonly item: SourceControlProviderDiscoveryItem;
+  readonly onRescan: () => void;
+  readonly isRescanning: boolean;
+}) {
+  const commands = providerSetupCommands(item);
+  const detail = optionLabel(item.auth.detail);
+
+  return (
+    <div className="space-y-3">
+      <p className="text-xs leading-relaxed text-muted-foreground">
+        Hosting integrations authenticate on the <span className="font-medium text-foreground">server</span>{" "}
+        machine (the process running T3), not in this browser. Run the steps below in a terminal on that
+        host, restart T3 if you changed environment variables, then rescan.
+      </p>
+      {detail && item.status === "available" ? (
+        <p className="rounded-md border border-warning/30 bg-warning/10 px-3 py-2 text-xs text-foreground">
+          {detail}
+        </p>
+      ) : null}
+      {item.status !== "available" ? (
+        <p className="text-xs leading-relaxed text-muted-foreground">{item.installHint}</p>
+      ) : null}
+      {commands.length > 0 ? (
+        <div className="space-y-2">
+          {commands.map((command) => (
+            <SetupCommandRow key={`${command.label}:${command.command}`} command={command} />
+          ))}
+        </div>
+      ) : null}
+      <div className="flex flex-wrap items-center gap-2">
+        <Button
+          type="button"
+          size="sm"
+          variant="outline"
+          className="h-8 gap-1.5 px-3 text-xs"
+          onClick={onRescan}
+          disabled={isRescanning}
+        >
+          <RefreshCwIcon className={cn("size-3.5", isRescanning && "animate-spin")} />
+          Rescan after setup
+        </Button>
+      </div>
+    </div>
+  );
 }
 
 function DiscoveryItemRow({
   item,
+  onRescan,
+  isRescanning,
   children,
 }: {
   readonly item: VcsDiscoveryItem | SourceControlProviderDiscoveryItem;
+  readonly onRescan?: () => void;
+  readonly isRescanning?: boolean;
   readonly children?: ReactNode;
 }) {
   const version = optionLabel(item.version);
-  const enabled = isProviderDiscoveryItem(item)
-    ? item.status === "available" && item.auth.status === "authenticated"
-    : item.status === "available" && item.implemented;
   const auth = isProviderDiscoveryItem(item) ? item.auth : null;
   const authStatus = auth ? authPresentation(auth) : null;
   const authAccount = auth ? optionLabel(auth.account) : null;
-  const [isExpanded, setIsExpanded] = useState(false);
-  const hasDetails = children !== undefined;
+  const statusChip = discoveryStatusChip(item);
+  const showProviderSetup =
+    isProviderDiscoveryItem(item) && needsDiscoverySetup(item) && onRescan !== undefined;
+  // Always expand setup guidance when a provider still needs install/sign-in.
+  const [isExpanded, setIsExpanded] = useState(showProviderSetup);
+  const hasDetails = children !== undefined || showProviderSetup;
 
   return (
     <div
@@ -242,12 +443,10 @@ function DiscoveryItemRow({
                 {item.label}
               </span>
               {version ? <code className="text-xs text-muted-foreground">{version}</code> : null}
-              {isVcsNotReady(item) ? (
-                <Badge variant="warning" size="sm">
-                  Coming Soon
-                </Badge>
-              ) : null}
-              {authStatus?.badge ? (
+              <Badge variant={statusChip.variant} size="sm">
+                {statusChip.label}
+              </Badge>
+              {authStatus?.badge && statusChip.label !== "Needs sign-in" ? (
                 <Badge variant={authStatus.badge} size="sm">
                   {authStatus.label}
                 </Badge>
@@ -270,10 +469,8 @@ function DiscoveryItemRow({
                 <ChevronDownIcon
                   className={cn("size-3.5 transition-transform", isExpanded && "rotate-180")}
                 />
+                {showProviderSetup ? (isExpanded ? "Hide setup" : "Setup") : null}
               </Button>
-            ) : null}
-            {!isVcsNotReady(item) ? (
-              <Switch checked={enabled} disabled aria-label={`${item.label} availability`} />
             ) : null}
           </div>
         </div>
@@ -282,7 +479,16 @@ function DiscoveryItemRow({
       {hasDetails ? (
         <Collapsible open={isExpanded} onOpenChange={setIsExpanded}>
           <CollapsibleContent>
-            <div className="border-t border-border/60 px-4 py-3 sm:px-5">{children}</div>
+            <div className="space-y-3 border-t border-border/60 px-4 py-3 sm:px-5">
+              {showProviderSetup && onRescan ? (
+                <ProviderSetupPanel
+                  item={item}
+                  onRescan={onRescan}
+                  isRescanning={isRescanning ?? false}
+                />
+              ) : null}
+              {children}
+            </div>
           </CollapsibleContent>
         </Collapsible>
       ) : null}
@@ -385,8 +591,8 @@ function SourceControlSectionSkeleton({
               <Skeleton className="h-3 w-full max-w-xs rounded-full" />
             </div>
             <div className="flex shrink-0 items-center gap-2">
-              <Skeleton className="size-7 rounded-md" />
-              <Skeleton className="h-5 w-9 rounded-full" />
+              <Skeleton className="h-7 w-16 rounded-md" />
+              <Skeleton className="h-5 w-16 rounded-full" />
             </div>
           </div>
         </div>
@@ -440,7 +646,9 @@ function EmptySourceControlDiscovery({
 }
 
 export function SourceControlSettingsPanel() {
-  const environmentId = usePrimaryEnvironment()?.environmentId ?? null;
+  const environmentId = useSettingsEnvironment()?.environmentId ?? null;
+  const settings = usePrimarySettings();
+  const updateSettings = useUpdatePrimarySettings();
   const discovery = useEnvironmentQuery(
     environmentId === null
       ? null
@@ -478,6 +686,112 @@ export function SourceControlSettingsPanel() {
 
   return (
     <SettingsPageContainer>
+      <SettingsSection title="Projects and threads">
+        <SettingsRow
+          title="New threads"
+          description="Pick the default workspace mode for newly created draft threads."
+          resetAction={
+            settings.defaultThreadEnvMode !== DEFAULT_UNIFIED_SETTINGS.defaultThreadEnvMode ||
+            settings.newWorktreesStartFromOrigin !==
+              DEFAULT_UNIFIED_SETTINGS.newWorktreesStartFromOrigin ? (
+              <SettingResetButton
+                label="new threads"
+                onClick={() =>
+                  updateSettings({
+                    defaultThreadEnvMode: DEFAULT_UNIFIED_SETTINGS.defaultThreadEnvMode,
+                    newWorktreesStartFromOrigin:
+                      DEFAULT_UNIFIED_SETTINGS.newWorktreesStartFromOrigin,
+                  })
+                }
+              />
+            ) : null
+          }
+          control={
+            <Select
+              value={settings.defaultThreadEnvMode}
+              onValueChange={(value) => {
+                if (value === "local" || value === "worktree") {
+                  updateSettings({ defaultThreadEnvMode: value });
+                }
+              }}
+            >
+              <SelectTrigger className="w-full sm:w-44" aria-label="Default thread mode">
+                <SelectValue>
+                  {settings.defaultThreadEnvMode === "worktree" ? "New worktree" : "Local"}
+                </SelectValue>
+              </SelectTrigger>
+              <SelectPopup align="end" alignItemWithTrigger={false}>
+                <SelectItem hideIndicator value="local">
+                  Local
+                </SelectItem>
+                <SelectItem hideIndicator value="worktree">
+                  New worktree
+                </SelectItem>
+              </SelectPopup>
+            </Select>
+          }
+        />
+
+        {settings.defaultThreadEnvMode === "worktree" ? (
+          <SettingsRow
+            className="bg-muted/20 sm:pl-9"
+            title="Start from origin"
+            description="Creates the worktree from the latest matching branch on origin instead of your local branch."
+            resetAction={
+              settings.newWorktreesStartFromOrigin !==
+              DEFAULT_UNIFIED_SETTINGS.newWorktreesStartFromOrigin ? (
+                <SettingResetButton
+                  label="new worktrees start from origin"
+                  onClick={() =>
+                    updateSettings({
+                      newWorktreesStartFromOrigin:
+                        DEFAULT_UNIFIED_SETTINGS.newWorktreesStartFromOrigin,
+                    })
+                  }
+                />
+              ) : null
+            }
+            control={
+              <Switch
+                checked={settings.newWorktreesStartFromOrigin}
+                onCheckedChange={(checked) =>
+                  updateSettings({ newWorktreesStartFromOrigin: Boolean(checked) })
+                }
+                aria-label="Start new worktrees from origin by default"
+              />
+            }
+          />
+        ) : null}
+
+        <SettingsRow
+          title="Add project starts in"
+          description='Leave empty to use "~/" when the Add Project browser opens.'
+          resetAction={
+            settings.addProjectBaseDirectory !==
+            DEFAULT_UNIFIED_SETTINGS.addProjectBaseDirectory ? (
+              <SettingResetButton
+                label="add project base directory"
+                onClick={() =>
+                  updateSettings({
+                    addProjectBaseDirectory: DEFAULT_UNIFIED_SETTINGS.addProjectBaseDirectory,
+                  })
+                }
+              />
+            ) : null
+          }
+          control={
+            <DraftInput
+              className="w-full sm:w-72"
+              value={settings.addProjectBaseDirectory}
+              onCommit={(next) => updateSettings({ addProjectBaseDirectory: next })}
+              placeholder="~/"
+              spellCheck={false}
+              aria-label="Add project base directory"
+            />
+          }
+        />
+      </SettingsSection>
+
       {isInitialScanPending ? (
         <>
           <SourceControlSectionSkeleton title="Version Control" headerAction={scanButton} />
@@ -501,7 +815,12 @@ export function SourceControlSettingsPanel() {
               headerAction={result.versionControlSystems.length === 0 ? scanButton : null}
             >
               {result.sourceControlProviders.map((item) => (
-                <DiscoveryItemRow key={`provider:${item.kind}`} item={item} />
+                <DiscoveryItemRow
+                  key={`provider:${item.kind}`}
+                  item={item}
+                  onRescan={handleScan}
+                  isRescanning={discovery.isPending}
+                />
               ))}
             </SettingsSection>
           ) : null}

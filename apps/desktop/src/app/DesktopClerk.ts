@@ -1,5 +1,6 @@
 import { createClerkBridge } from "@clerk/electron";
 import { storage } from "@clerk/electron/storage";
+import * as NodePath from "node:path";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
@@ -71,6 +72,68 @@ export const desktopClerkFrontendApiHostname = resolveDesktopClerkFrontendApiHos
     : __T3CODE_BUILD_CLERK_PUBLISHABLE_KEY__,
 );
 
+/**
+ * Unpackaged Electron on Windows must register `execPath` + launch args.
+ * Otherwise the OS handler is bare `electron.exe "%1"` and deep links are
+ * treated as app paths (`t3code-dev:\app`).
+ */
+export function resolveProtocolClientRegistration(input: {
+  readonly isPackaged: boolean;
+  readonly scheme: string;
+  readonly execPath: string;
+  readonly argv: ReadonlyArray<string>;
+  readonly cwd?: string;
+}): { readonly path?: string; readonly args?: ReadonlyArray<string> } {
+  if (input.isPackaged) {
+    return {};
+  }
+
+  const cwd = input.cwd ?? process.cwd();
+  const schemePrefix = `${input.scheme}:`;
+  const args = input.argv.slice(1).flatMap((argument) => {
+    try {
+      if (new URL(argument).protocol === schemePrefix) {
+        return [];
+      }
+    } catch {
+      // Keep non-URL launch arguments.
+    }
+
+    const rootFlag = /^--t3code-dev-root=(.+)$/.exec(argument);
+    if (rootFlag) {
+      const root = rootFlag[1]!;
+      return [
+        `--t3code-dev-root=${NodePath.isAbsolute(root) ? root : NodePath.resolve(cwd, root)}`,
+      ];
+    }
+
+    if (argument.startsWith("-")) {
+      return [argument];
+    }
+
+    return [NodePath.isAbsolute(argument) ? argument : NodePath.resolve(cwd, argument)];
+  });
+
+  return { path: input.execPath, args };
+}
+
+export function resolveDesktopDeepLink(
+  commandLine: ReadonlyArray<string>,
+  scheme: string,
+): string | null {
+  for (const argument of commandLine) {
+    try {
+      const url = new URL(argument);
+      if (url.protocol === `${scheme}:` && url.host === ElectronProtocol.DESKTOP_HOST) {
+        return url.href;
+      }
+    } catch {
+      // Non-URL command-line arguments are expected for Electron launches.
+    }
+  }
+  return null;
+}
+
 export function createDesktopClerkBridge(stateDir: string, isDevelopment: boolean) {
   return createClerkBridge({
     storage: storage({ path: stateDir }),
@@ -118,11 +181,28 @@ export const make = Effect.gen(function* () {
         return yield* Effect.interrupt;
       }
 
-      yield* electronApp.on("second-instance", () => {
+      const scheme = ElectronProtocol.getDesktopScheme(environment.isDevelopment);
+      const protocolClient = resolveProtocolClientRegistration({
+        isPackaged: environment.isPackaged,
+        scheme,
+        execPath: process.execPath,
+        argv: process.argv,
+      });
+      yield* electronApp.setAsDefaultProtocolClient(
+        scheme,
+        protocolClient.path,
+        protocolClient.args,
+      );
+
+      yield* electronApp.on("second-instance", (_event: unknown, commandLine: string[]) => {
         void runPromise(
           Effect.gen(function* () {
             const mainWindow = yield* electronWindow.currentMainOrFirst;
             if (Option.isSome(mainWindow)) {
+              const deepLink = resolveDesktopDeepLink(commandLine, scheme);
+              if (deepLink !== null) {
+                yield* Effect.promise(() => mainWindow.value.loadURL(deepLink));
+              }
               yield* electronWindow.reveal(mainWindow.value);
             }
           }),

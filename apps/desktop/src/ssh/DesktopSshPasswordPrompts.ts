@@ -1,6 +1,7 @@
 import type { DesktopSshPasswordPromptRequest } from "@t3tools/contracts";
 import { DesktopSshPasswordPromptResolutionInputSchema } from "@t3tools/contracts";
 import type { SshPasswordRequest } from "@t3tools/ssh/auth";
+import * as Cause from "effect/Cause";
 import * as Context from "effect/Context";
 import * as Crypto from "effect/Crypto";
 import * as DateTime from "effect/DateTime";
@@ -24,7 +25,6 @@ const DesktopSshPromptWindowAvailabilityStage = Schema.Literals([
   "before-request",
   "before-presentation",
   "after-send",
-  "after-restore",
 ]);
 
 const DesktopSshPromptPresentationOperation = Schema.Literals([
@@ -33,10 +33,7 @@ const DesktopSshPromptPresentationOperation = Schema.Literals([
   "register-window-close-listener",
   "send-prompt-request",
   "check-window-after-send",
-  "check-window-minimized",
-  "restore-window",
-  "check-window-after-restore",
-  "focus-window",
+  "reveal-window",
   "remove-window-close-listener",
 ]);
 type DesktopSshPromptPresentationOperation = typeof DesktopSshPromptPresentationOperation.Type;
@@ -440,24 +437,18 @@ export const make = Effect.fn("desktop.sshPasswordPrompts.make")(function* (
             stage: "after-send",
           });
         }
-        const minimized = yield* runPresentationOperation("check-window-minimized", () =>
-          window.value.isMinimized(),
+        yield* electronWindow.reveal(window.value).pipe(
+          Effect.catchCause((cause) =>
+            Effect.fail(
+              new DesktopSshPromptPresentationError({
+                requestId,
+                destination: input.destination,
+                operation: "reveal-window",
+                cause: Cause.squash(cause),
+              }),
+            ),
+          ),
         );
-        if (minimized) {
-          yield* runPresentationOperation("restore-window", () => window.value.restore());
-        }
-        const unavailableAfterRestore = yield* runPresentationOperation(
-          "check-window-after-restore",
-          () => window.value.isDestroyed(),
-        );
-        if (unavailableAfterRestore) {
-          return yield* new DesktopSshPromptWindowUnavailableError({
-            destination: input.destination,
-            requestId,
-            stage: "after-restore",
-          });
-        }
-        yield* runPresentationOperation("focus-window", () => window.value.focus());
         return yield* waitForPassword;
       }).pipe(Effect.catch(preferSubmittedPassword));
     }).pipe(Effect.ensuring(cleanup));

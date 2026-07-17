@@ -4,6 +4,7 @@ import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Schedule from "effect/Schedule";
+import * as Stream from "effect/Stream";
 import type * as Scope from "effect/Scope";
 import * as RpcClient from "effect/unstable/rpc/RpcClient";
 import * as RpcSerialization from "effect/unstable/rpc/RpcSerialization";
@@ -19,6 +20,7 @@ import {
   ConnectionBlockedError,
   ConnectionTransientError as ConnectionTransientErrorClass,
 } from "../connection/model.ts";
+import { redactConnectionUrl } from "../connection/safeUrl.ts";
 
 const SOCKET_OPEN_TIMEOUT = "15 seconds";
 
@@ -84,7 +86,7 @@ export const make = Effect.gen(function* () {
               reason: "transport",
               detail: wasConnected
                 ? `${connection.label} disconnected.`
-                : `${connection.label} could not establish a WebSocket connection.`,
+                : `${connection.label} could not establish a WebSocket connection to ${redactConnectionUrl(connection.socketUrl)}.`,
             }),
           ),
         ),
@@ -118,6 +120,11 @@ export const make = Effect.gen(function* () {
         Effect.mapError(mapInitialConfigError),
         Effect.withSpan("environment.initialSync"),
       ),
+    );
+    yield* client[WS_METHODS.subscribeServerLifecycle]({}).pipe(
+      Stream.runDrain,
+      Effect.ignoreCause({ log: true }),
+      Effect.forkScoped,
     );
     const probe = client[WS_METHODS.serverGetConfig]({}).pipe(
       Effect.mapError(mapInitialConfigError),

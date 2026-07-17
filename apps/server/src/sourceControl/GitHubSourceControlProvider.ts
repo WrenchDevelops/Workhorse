@@ -42,7 +42,10 @@ function toChangeRequest(summary: GitHubCli.GitHubPullRequestSummary): ChangeReq
   };
 }
 
-function parseGitHubAuth(input: SourceControlAuthProbeInput) {
+export function parseGitHubAuth(
+  input: SourceControlAuthProbeInput,
+  env: NodeJS.ProcessEnv = process.env,
+) {
   const output = combinedAuthOutput(input);
   const authStatus = parseGitHubAuthStatus(input.stdout);
   const authenticatedAccount = findAuthenticatedGitHubAccount(authStatus.accounts);
@@ -56,6 +59,14 @@ function parseGitHubAuth(input: SourceControlAuthProbeInput) {
     });
   }
 
+  const token = env.GH_TOKEN?.trim() || env.GITHUB_TOKEN?.trim();
+  if (token) {
+    return providerAuth({
+      status: "authenticated",
+      detail: "Authenticated via GH_TOKEN or GITHUB_TOKEN on the server.",
+    });
+  }
+
   const failedAccount = authStatus.accounts.find((entry) => entry.active) ?? authStatus.accounts[0];
   if (authStatus.parsed) {
     return providerAuth({
@@ -63,7 +74,7 @@ function parseGitHubAuth(input: SourceControlAuthProbeInput) {
       host: failedAccount?.host,
       detail:
         failedAccount?.error ??
-        "Run `gh auth login` to authenticate GitHub CLI with an active account.",
+        "Run `gh auth login` on the server host, then rescan. Or set GH_TOKEN / GITHUB_TOKEN for the T3 server process.",
     });
   }
 
@@ -71,7 +82,9 @@ function parseGitHubAuth(input: SourceControlAuthProbeInput) {
     return providerAuth({
       status: "unauthenticated",
       host,
-      detail: firstSafeAuthLine(output) ?? "Run `gh auth login` to authenticate GitHub CLI.",
+      detail:
+        firstSafeAuthLine(output) ??
+        "Run `gh auth login` on the server host, then rescan. Or set GH_TOKEN / GITHUB_TOKEN for the T3 server process.",
     });
   }
 
@@ -91,7 +104,7 @@ export const discovery = {
   authArgs: ["auth", "status", "--json", "hosts"],
   parseAuth: parseGitHubAuth,
   installHint:
-    "Install the GitHub command-line tool (`gh`) via https://cli.github.com/ or your package manager (for example `brew install gh`).",
+    "Install the GitHub CLI (`gh`) from https://cli.github.com/ (Windows: `winget install GitHub.cli`, macOS: `brew install gh`).",
 } satisfies SourceControlCliDiscoverySpec;
 
 export const make = Effect.gen(function* () {

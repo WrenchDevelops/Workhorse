@@ -94,6 +94,46 @@ export class ElectronWindow extends Context.Service<
   }
 >()("@t3tools/desktop/electron/ElectronWindow") {}
 
+/**
+ * Windows flashes the taskbar when BrowserWindow.focus() / webContents.focus()
+ * runs while the app is in the background. Disable focus entirely; reveal only
+ * restores/shows the window (use showInactive when available).
+ */
+function clearWindowFlash(window: Electron.BrowserWindow): void {
+  if (window.isDestroyed()) {
+    return;
+  }
+  try {
+    Electron.BrowserWindow.prototype.flashFrame.call(window, false);
+  } catch {
+    // ignore
+  }
+}
+
+function installNoFocus(window: Electron.BrowserWindow): void {
+  window.focus = (() => {
+    clearWindowFlash(window);
+  }) as typeof window.focus;
+
+  window.flashFrame = ((flag: boolean) => {
+    if (!flag) {
+      clearWindowFlash(window);
+    }
+  }) as typeof window.flashFrame;
+
+  const webContents = window.webContents;
+  if (webContents && typeof webContents.focus === "function") {
+    webContents.focus = (() => {
+      clearWindowFlash(window);
+    }) as typeof webContents.focus;
+  }
+
+  window.on("minimize", () => clearWindowFlash(window));
+  window.on("hide", () => clearWindowFlash(window));
+  window.on("blur", () => clearWindowFlash(window));
+  window.on("show", () => clearWindowFlash(window));
+}
+
 export const make = Effect.gen(function* () {
   const platform = yield* HostProcessPlatform;
   const mainWindowRef = yield* Ref.make<Option.Option<Electron.BrowserWindow>>(Option.none());
@@ -187,7 +227,11 @@ export const make = Effect.gen(function* () {
       } satisfies typeof ElectronWindowCreateOptions.Type;
 
       return Effect.try({
-        try: () => new Electron.BrowserWindow(options),
+        try: () => {
+          const window = new Electron.BrowserWindow(options);
+          installNoFocus(window);
+          return window;
+        },
         catch: (cause) => new ElectronWindowCreateError({ options: diagnosticOptions, cause }),
       });
     },
@@ -217,14 +261,22 @@ export const make = Effect.gen(function* () {
           }
 
           if (!window.isVisible()) {
-            window.show();
+            // On Windows, showInactive can leave a freshly created BrowserWindow
+            // invisible to the shell (no taskbar entry / never painted). Prefer
+            // a normal show on first reveal so launching the desktop app is
+            // actually visible. Other platforms keep showInactive to avoid
+            // stealing focus / flashing the taskbar.
+            if (
+              process.platform !== "win32" &&
+              typeof window.showInactive === "function"
+            ) {
+              window.showInactive();
+            } else {
+              window.show();
+            }
           }
 
-          if (platform === "darwin") {
-            Electron.app.focus({ steal: true });
-          }
-
-          window.focus();
+          clearWindowFlash(window);
         },
         catch: (cause) =>
           new ElectronWindowOperationError({

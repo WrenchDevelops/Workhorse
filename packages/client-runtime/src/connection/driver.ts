@@ -9,6 +9,7 @@ import type {
   ConnectionAttemptStage,
   PreparedConnection,
 } from "./model.ts";
+import { redactConnectionUrl } from "./safeUrl.ts";
 import * as ConnectionResolver from "./resolver.ts";
 import * as RpcSession from "../rpc/session.ts";
 
@@ -52,6 +53,12 @@ export const make = Effect.gen(function* () {
     yield* reportProgress({ stage: "preparing" });
     const prepared = yield* resolver.prepare(entry);
     yield* reportProgress({ stage: "opening", prepared });
+    yield* Effect.logInfo("Opening environment RPC session.", {
+      environmentId: prepared.environmentId,
+      label: prepared.label,
+      socketUrl: redactConnectionUrl(prepared.socketUrl),
+      targetKind: target._tag,
+    });
     const session = yield* sessions.connect(prepared);
     yield* reportProgress({ stage: "synchronizing", prepared });
     yield* session.ready;

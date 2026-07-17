@@ -19,6 +19,7 @@ import {
 } from "@t3tools/contracts";
 import { HostProcessPlatform } from "@t3tools/shared/hostProcess";
 import { isCommandAvailable, resolveSpawnCommand } from "@t3tools/shared/shell";
+import * as Clock from "effect/Clock";
 import * as Config from "effect/Config";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
@@ -34,6 +35,8 @@ import * as ChildProcessSpawner from "effect/unstable/process/ChildProcessSpawne
 // Definitions
 // ==============================
 
+/** Avoid re-walking PATH on every getConfig; probes are expensive on Windows. */
+const AVAILABLE_EDITORS_CACHE_TTL_MS = 60_000;
 export {
   ExternalLauncherError,
   ExternalLauncherBrowserSpawnError,
@@ -443,8 +446,27 @@ export const make = Effect.gen(function* () {
       Effect.provideService(Path.Path, path),
     );
 
+  let availableEditorsCache: {
+    readonly editors: ReadonlyArray<EditorId>;
+    readonly expiresAtMillis: number;
+  } | null = null;
+
   return ExternalLauncher.of({
-    resolveAvailableEditors: () => provideCommandResolutionServices(resolveAvailableEditors()),
+    resolveAvailableEditors: () =>
+      provideCommandResolutionServices(
+        Effect.gen(function* () {
+          const now = yield* Clock.currentTimeMillis;
+          if (availableEditorsCache !== null && availableEditorsCache.expiresAtMillis > now) {
+            return availableEditorsCache.editors;
+          }
+          const editors = yield* resolveAvailableEditors();
+          availableEditorsCache = {
+            editors,
+            expiresAtMillis: now + AVAILABLE_EDITORS_CACHE_TTL_MS,
+          };
+          return editors;
+        }),
+      ),
     launchBrowser: (target) =>
       launchBrowser(target).pipe(
         Effect.provideService(ChildProcessSpawner.ChildProcessSpawner, spawner),

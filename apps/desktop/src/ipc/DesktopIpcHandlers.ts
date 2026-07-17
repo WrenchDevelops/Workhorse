@@ -31,6 +31,12 @@ import {
   setUpdateChannel,
 } from "./methods/updates.ts";
 import {
+  financeGoogleConnect,
+  financeGoogleDisconnect,
+  financeGoogleStatus,
+  financeGmailFetch,
+} from "./methods/financeGoogle.ts";
+import {
   confirm,
   getAppBranding,
   getLocalEnvironmentBootstraps,
@@ -56,6 +62,10 @@ export const installDesktopIpcHandlers = Effect.fn("desktop.ipc.installHandlers"
   yield* ipc.handle(getConnectionCatalog);
   yield* ipc.handle(setConnectionCatalog);
   yield* ipc.handle(clearConnectionCatalog);
+  yield* ipc.handle(financeGoogleConnect);
+  yield* ipc.handle(financeGoogleDisconnect);
+  yield* ipc.handle(financeGoogleStatus);
+  yield* ipc.handle(financeGmailFetch);
 
   yield* ipc.handle(discoverSshHosts);
   yield* ipc.handle(ensureSshEnvironment);

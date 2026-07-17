@@ -85,6 +85,7 @@ export const ModelPickerContent = memo(function ModelPickerContent(props: {
    */
   modelOptionsByInstance: ReadonlyMap<ProviderInstanceId, ReadonlyArray<ModelEsque>>;
   terminalOpen: boolean;
+  pickerPresentation?: "chat" | "code";
   onRequestClose?: () => void;
   getModelDisabledReason?: (instanceId: ProviderInstanceId, model: string) => string | null;
   onInstanceModelChange: (instanceId: ProviderInstanceId, model: string) => void;
@@ -99,6 +100,8 @@ export const ModelPickerContent = memo(function ModelPickerContent(props: {
   const [searchQuery, setSearchQuery] = useState("");
   const [showTopScrollFade, setShowTopScrollFade] = useState(false);
   const [showBottomScrollFade, setShowBottomScrollFade] = useState(false);
+  const pickerPresentation = props.pickerPresentation ?? "chat";
+  const isCodePresentation = pickerPresentation === "code";
   const searchInputRef = useRef<HTMLInputElement>(null);
   const modelListRef = useRef<LegendListRef | null>(null);
   const highlightedModelKeyRef = useRef<string | null>(null);
@@ -251,6 +254,10 @@ export const ModelPickerContent = memo(function ModelPickerContent(props: {
     return [...available, ...disabled];
   }, [instanceEntries, isLocked, matchesLockedProvider]);
   const showSidebar = !isSearching && sidebarInstanceEntries.length > 0;
+  const selectedSidebarEntry = useMemo(() => {
+    if (selectedInstanceId === "favorites") return null;
+    return entryByInstanceId.get(selectedInstanceId) ?? null;
+  }, [entryByInstanceId, selectedInstanceId]);
   const instanceOrder = useMemo(
     () => instanceEntries.map((entry) => entry.instanceId),
     [instanceEntries],
@@ -521,7 +528,12 @@ export const ModelPickerContent = memo(function ModelPickerContent(props: {
   return (
     <TooltipProvider delay={0}>
       <div
-        className="relative flex h-screen max-h-96 w-screen max-w-100 flex-row overflow-hidden rounded-lg border bg-popover not-dark:bg-clip-padding text-popover-foreground shadow-lg/5 before:pointer-events-none before:absolute before:inset-0 before:rounded-[calc(var(--radius-lg)-1px)] before:shadow-[0_1px_--theme(--color-black/4%)] dark:before:shadow-[0_-1px_--theme(--color-white/6%)]"
+        className={cn(
+          "model-picker-shell relative flex h-screen w-screen flex-row overflow-hidden border border-border bg-popover text-popover-foreground shadow-[0_18px_48px_rgba(0,0,0,0.24)] ring-1 ring-black/5 not-dark:bg-clip-padding dark:border-border/70 dark:bg-popover dark:shadow-[0_24px_64px_rgba(0,0,0,0.65)] dark:ring-white/8",
+          isCodePresentation
+            ? "max-h-[28rem] max-w-[50rem] rounded-2xl bg-[color-mix(in_oklab,var(--popover)_94%,var(--muted))] shadow-[0_22px_70px_rgba(0,0,0,0.34),inset_0_1px_0_color-mix(in_oklab,var(--foreground)_8%,transparent)] dark:shadow-[0_24px_80px_rgba(0,0,0,0.7),inset_0_1px_0_rgba(255,255,255,0.055)]"
+            : "max-h-96 max-w-100 rounded-xl",
+        )}
         data-model-picker-content="true"
       >
         {/* Sidebar */}
@@ -531,6 +543,7 @@ export const ModelPickerContent = memo(function ModelPickerContent(props: {
             onSelectInstance={handleSelectInstance}
             instanceEntries={sidebarInstanceEntries}
             showFavorites
+            layout={isCodePresentation ? "list" : "rail"}
             {...(lockedDisabledInstanceIds
               ? {
                   disabledInstanceIds: lockedDisabledInstanceIds,
@@ -570,21 +583,78 @@ export const ModelPickerContent = memo(function ModelPickerContent(props: {
         >
           <div
             className={cn(
-              "flex min-h-0 flex-1 flex-col overflow-hidden bg-muted/40",
-              showSidebar && "border-l",
+              "flex min-h-0 flex-1 flex-col overflow-hidden bg-background dark:bg-background",
+              isCodePresentation &&
+                "bg-[color-mix(in_oklab,var(--background)_94%,var(--card))] shadow-[inset_1px_0_0_color-mix(in_oklab,var(--foreground)_5%,transparent)]",
+              showSidebar && "border-l border-border/50",
             )}
           >
+            {isCodePresentation ? (
+              <div className="flex min-h-16 items-center justify-between gap-4 border-b border-border/60 px-5 py-3.5 shadow-[inset_0_-1px_0_color-mix(in_oklab,var(--foreground)_4%,transparent)]">
+                <div className="min-w-0">
+                  <div className="text-base font-semibold tracking-tight text-foreground">
+                    Select a Model
+                  </div>
+                  <div className="mt-0.5 truncate text-xs text-muted-foreground">
+                    {selectedSidebarEntry
+                      ? `${selectedSidebarEntry.displayName} models`
+                      : "Favorite models"}
+                  </div>
+                </div>
+                <div className="w-full max-w-sm shrink">
+                  <div className="rounded-xl border border-border/80 bg-popover px-3 py-1.5 shadow-[0_8px_22px_rgba(0,0,0,0.08),inset_0_1px_0_color-mix(in_oklab,var(--foreground)_6%,transparent)] dark:shadow-[0_10px_24px_rgba(0,0,0,0.36),inset_0_1px_0_rgba(255,255,255,0.05)]">
+                    <ComboboxInput
+                      ref={searchInputRef}
+                      className="[&_input]:h-6.5 [&_input]:font-sans [&_input]:leading-6.5"
+                      inputClassName="bg-transparent text-[13px] placeholder:text-muted-foreground/55"
+                      placeholder="Search models or providers..."
+                      showTrigger={false}
+                      startAddon={
+                        <SearchIcon className="size-3.5 shrink-0 text-muted-foreground/65" />
+                      }
+                      value={searchQuery}
+                      onChange={(e) => setSearchQuery(e.target.value)}
+                      onKeyDown={(e) => {
+                        if (e.key === "Escape") {
+                          e.preventDefault();
+                          e.stopPropagation();
+                          props.onRequestClose?.();
+                          return;
+                        }
+                        if (e.key === "Enter" && highlightedModelKeyRef.current) {
+                          (
+                            e as typeof e & { preventBaseUIHandler?: () => void }
+                          ).preventBaseUIHandler?.();
+                          e.preventDefault();
+                          e.stopPropagation();
+                          const { instanceId, slug } = splitInstanceModelKey(
+                            highlightedModelKeyRef.current,
+                          );
+                          handleModelSelect(slug, instanceId);
+                          return;
+                        }
+                        e.stopPropagation();
+                      }}
+                      onMouseDown={(e) => e.stopPropagation()}
+                      onTouchStart={(e) => e.stopPropagation()}
+                      size="sm"
+                      unstyled
+                    />
+                  </div>
+                </div>
+              </div>
+            ) : null}
             {/* Search bar */}
-            <div className="px-4 pt-2.5">
-              <div className="-translate-y-px border-b border-border/70 pb-2.5 transition-colors focus-within:border-ring">
+            <div className={cn("px-3.5 pt-3", isCodePresentation && "hidden")}>
+              <div className="border-b border-border/55 pb-2.5 transition-colors duration-150 focus-within:border-primary/80">
                 <ComboboxInput
                   ref={searchInputRef}
-                  className="[&_input]:h-6.5 [&_input]:font-sans [&_input]:leading-6.5"
-                  inputClassName="rounded-none bg-transparent text-sm"
+                  className="[&_input]:h-7 [&_input]:font-sans [&_input]:leading-7"
+                  inputClassName="rounded-none bg-transparent text-[13px] placeholder:text-muted-foreground/50"
                   placeholder="Search models..."
                   showTrigger={false}
                   startAddon={
-                    <SearchIcon className="-translate-x-0.5 size-4 shrink-0 text-muted-foreground/55" />
+                    <SearchIcon className="-translate-x-0.5 size-3.5 shrink-0 text-muted-foreground/50" />
                   }
                   value={searchQuery}
                   onChange={(e) => setSearchQuery(e.target.value)}
@@ -653,20 +723,21 @@ export const ModelPickerContent = memo(function ModelPickerContent(props: {
                       />
                     );
                   }}
-                  estimatedItemSize={60}
+                  estimatedItemSize={isCodePresentation ? 46 : 56}
                   drawDistance={480}
                   recycleItems
                   onLayout={updateModelListScrollFades}
                   onScroll={updateModelListScrollFades}
                   className={cn(
-                    "scrollbar-gutter-both h-full overflow-x-hidden overscroll-y-contain py-1.5 [--fade-size:1.5rem]",
+                    "scrollbar-gutter-both h-full overflow-x-hidden overscroll-y-contain px-1.5 py-2 [--fade-size:1.75rem]",
+                    isCodePresentation && "px-3 py-2",
                     showTopScrollFade && "mask-t-from-[calc(100%-var(--fade-size))]",
                     showBottomScrollFade && "mask-b-from-[calc(100%-var(--fade-size))]",
                   )}
                 />
               </ComboboxListVirtualized>
             </div>
-            <ComboboxEmpty className="not-empty:py-6 empty:h-0 text-xs font-normal leading-snug">
+            <ComboboxEmpty className="not-empty:py-8 empty:h-0 text-xs font-normal leading-snug text-muted-foreground/70">
               No models found
             </ComboboxEmpty>
           </div>

@@ -1,5 +1,6 @@
 import * as Cause from "effect/Cause";
 import * as Effect from "effect/Effect";
+import * as Duration from "effect/Duration";
 import * as Option from "effect/Option";
 import * as Ref from "effect/Ref";
 import * as Schema from "effect/Schema";
@@ -25,6 +26,8 @@ import * as DesktopShellEnvironment from "../shell/DesktopShellEnvironment.ts";
 import * as DesktopState from "./DesktopState.ts";
 import * as DesktopUpdates from "../updates/DesktopUpdates.ts";
 import * as DesktopWslBackend from "../wsl/DesktopWslBackend.ts";
+import * as DesktopNotch from "../notch/DesktopNotch.ts";
+import * as DesktopLocalEnvironmentAuth from "../backend/DesktopLocalEnvironmentAuth.ts";
 
 const DEFAULT_DESKTOP_BACKEND_PORT = 3773;
 const MAX_TCP_PORT = 65_535;
@@ -145,6 +148,8 @@ const bootstrap = Effect.gen(function* () {
   const serverExposure = yield* DesktopServerExposure.DesktopServerExposure;
   const wslBackend = yield* DesktopWslBackend.DesktopWslBackend;
   const desktopWindow = yield* DesktopWindow.DesktopWindow;
+  const desktopNotch = yield* DesktopNotch.DesktopNotch;
+  const localEnvironmentAuth = yield* DesktopLocalEnvironmentAuth.DesktopLocalEnvironmentAuth;
   yield* logBootstrapInfo("bootstrap start");
 
   if (environment.isDevelopment && Option.isNone(environment.configuredBackendPort)) {
@@ -207,6 +212,31 @@ const bootstrap = Effect.gen(function* () {
     }
     yield* primaryBackend.start;
     yield* logBootstrapInfo("bootstrap backend start requested");
+    if (desktopNotch.enabled) {
+      yield* Effect.forkScoped(
+        Effect.gen(function* () {
+          const ready = yield* primaryBackend.waitForReady(Duration.minutes(1));
+          if (!ready) {
+            yield* logBootstrapWarning(
+              "Agent Notch launch skipped because T3 Code did not become ready",
+            );
+            return;
+          }
+          const config = yield* primaryBackend.currentConfig;
+          if (Option.isNone(config)) return;
+          const bearerToken = yield* localEnvironmentAuth.getBearerToken;
+          yield* desktopNotch.start({
+            httpBaseUrl: config.value.httpBaseUrl,
+            bearerToken,
+            desktopScheme: ElectronProtocol.getDesktopScheme(environment.isDevelopment),
+          });
+        }).pipe(
+          Effect.catch((error) =>
+            logBootstrapWarning("Agent Notch failed to start", { error: error.message }),
+          ),
+        ),
+      );
+    }
     // Bring up the WSL backend if the user previously enabled it. The
     // primary is already starting; reconcile fires off the WSL register
     // in parallel rather than blocking primary readiness on a possibly

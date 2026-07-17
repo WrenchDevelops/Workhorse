@@ -13,6 +13,7 @@ import type {
   TurnId,
 } from "@t3tools/contracts";
 import {
+  DEFAULT_MODEL,
   ProviderDriverKind,
   ProviderInstanceId,
   PROVIDER_SEND_TURN_MAX_ATTACHMENTS,
@@ -23,16 +24,22 @@ import {
   type EnvironmentConnectionPresentation,
 } from "@t3tools/client-runtime/connection";
 import { serializeComposerFileLink } from "@t3tools/shared/composerTrigger";
-import { createModelSelection, normalizeModelSlug } from "@t3tools/shared/model";
+import {
+  createModelSelection,
+  getProviderOptionDescriptors,
+  normalizeModelSlug,
+} from "@t3tools/shared/model";
 import {
   memo,
   useCallback,
   useEffect,
+  useId,
   useImperativeHandle,
   useLayoutEffect,
   useMemo,
   useRef,
   useState,
+  useSyncExternalStore,
 } from "react";
 import {
   clampCollapsedComposerCursor,
@@ -81,12 +88,12 @@ import {
   getComposerPromptInjectionState,
   getComposerProviderState,
   renderProviderTraitsMenuContent,
-  renderProviderTraitsPicker,
 } from "./composerProviderState";
 import { ContextWindowMeter } from "./ContextWindowMeter";
 import { buildExpandedImagePreview, type ExpandedImagePreview } from "./ExpandedImagePreview";
 import { basenameOfPath } from "../../pierre-icons";
 import { cn, randomUUID } from "~/lib/utils";
+import { CodeModelQuickPicker } from "../CodeEditorChatBar";
 import { Separator } from "../ui/separator";
 import { Button } from "../ui/button";
 import { Select, SelectItem, SelectPopup, SelectTrigger, SelectValue } from "../ui/select";
@@ -96,6 +103,7 @@ import {
   BotIcon,
   CircleAlertIcon,
   ListTodoIcon,
+  MicIcon,
   PencilRulerIcon,
   type LucideIcon,
   LockIcon,
@@ -125,6 +133,15 @@ import { formatProviderSkillDisplayName } from "../../providerSkillPresentation"
 import { searchProviderSkills } from "../../providerSkillSearch";
 import { useMediaQuery } from "../../hooks/useMediaQuery";
 import type { ReviewCommentContext } from "../../reviewCommentContext";
+import {
+  activateDictationTarget,
+  registerDictationTarget,
+} from "../../dictation/dictationTarget";
+import {
+  getDictationSnapshot,
+  subscribeDictation,
+  toggleDictation,
+} from "../../dictation/speechDictation";
 
 const IMAGE_SIZE_LIMIT_LABEL = `${Math.round(PROVIDER_SEND_TURN_MAX_IMAGE_BYTES / (1024 * 1024))}MB`;
 
@@ -616,6 +633,7 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
   const prompt = composerDraft.prompt;
   const composerImages = composerDraft.images;
   const composerTerminalContexts = composerDraft.terminalContexts;
+  const setComposerDraftModelSelection = useComposerDraftStore((store) => store.setModelSelection);
   const composerElementContexts = composerDraft.elementContexts;
   const composerPreviewAnnotations = composerDraft.previewAnnotations;
   const composerReviewComments = composerDraft.reviewComments;
@@ -824,6 +842,12 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
     () => createModelSelection(selectedInstanceId, selectedModel, selectedModelOptionsForDispatch),
     [selectedInstanceId, selectedModel, selectedModelOptionsForDispatch],
   );
+  const fallbackModelSelection = useMemo<ModelSelection>(
+    () =>
+      activeProjectDefaultModelSelection ??
+      createModelSelection(ProviderInstanceId.make("codex"), DEFAULT_MODEL),
+    [activeProjectDefaultModelSelection],
+  );
   const selectedModelForPicker = selectedModel;
   // Instance-keyed option list so the picker can show each configured
   // instance (built-in + custom) as a first-class sidebar entry. The
@@ -844,6 +868,17 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
       ? selectedModelForPicker
       : (normalizeModelSlug(selectedModelForPicker, selectedProvider) ?? selectedModelForPicker);
   }, [modelOptionsByInstance, selectedInstanceId, selectedModelForPicker, selectedProvider]);
+  const selectedModelOptionDescriptors = useMemo(
+    () =>
+      selectedProviderModels.find((model) => model.slug === selectedModel)
+        ? getProviderOptionDescriptors({
+            caps: selectedProviderModels.find((model) => model.slug === selectedModel)
+              ?.capabilities ?? { optionDescriptors: [] },
+            selections: selectedModelSelection.options,
+          })
+        : [],
+    [selectedModel, selectedModelSelection.options, selectedProviderModels],
+  );
 
   // ------------------------------------------------------------------
   // Context window
@@ -883,6 +918,31 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
   const [isComposerFocused, setIsComposerFocused] = useState(false);
   const isMobileViewport = useMediaQuery("max-sm");
   const isComposerCollapsedMobile = isMobileViewport && !isComposerFocused;
+  const handleCompactModelSelectionChange = useCallback(
+    (nextSelection: ModelSelection) => {
+      const disabledReason = getModelDisabledReason(nextSelection.instanceId, nextSelection.model);
+      if (disabledReason) {
+        toastManager.add({
+          type: "warning",
+          title: "Model unavailable",
+          description: disabledReason,
+        });
+        scheduleComposerFocus();
+        return;
+      }
+      setComposerDraftModelSelection(composerDraftTarget, nextSelection);
+      onProviderModelSelect(nextSelection.instanceId, nextSelection.model);
+      setIsComposerModelPickerOpen(false);
+      scheduleComposerFocus();
+    },
+    [
+      composerDraftTarget,
+      getModelDisabledReason,
+      onProviderModelSelect,
+      scheduleComposerFocus,
+      setComposerDraftModelSelection,
+    ],
+  );
 
   // ------------------------------------------------------------------
   // Refs
@@ -1100,17 +1160,6 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
   );
 
   const providerTraitsMenuContent = renderProviderTraitsMenuContent({
-    provider: selectedProvider,
-    instanceId: selectedInstanceId,
-    ...(routeKind === "server" ? { threadRef: routeThreadRef } : {}),
-    ...(routeKind === "draft" && draftId ? { draftId } : {}),
-    model: selectedModel,
-    models: selectedProviderModels,
-    modelOptions: composerModelOptions?.[selectedInstanceId],
-    prompt,
-    onPromptChange: setPromptFromTraits,
-  });
-  const providerTraitsPicker = renderProviderTraitsPicker({
     provider: selectedProvider,
     instanceId: selectedInstanceId,
     ...(routeKind === "server" ? { threadRef: routeThreadRef } : {}),
@@ -2038,18 +2087,59 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
     ],
   );
 
+  const dictationTargetId = useId();
+  const dictationPhase = useSyncExternalStore(
+    subscribeDictation,
+    () => getDictationSnapshot().phase,
+    () => getDictationSnapshot().phase,
+  );
+
+  useEffect(() => {
+    return registerDictationTarget({
+      id: `chat-composer:${dictationTargetId}`,
+      focus: () => {
+        composerEditorRef.current?.focusAtEnd();
+      },
+      insertText: (text) => {
+        if (
+          text.length === 0 ||
+          isConnecting ||
+          isComposerApprovalState ||
+          pendingUserInputs.length > 0 ||
+          (environmentUnavailable !== null && activePendingProgress === null)
+        ) {
+          return false;
+        }
+        const current = promptRef.current;
+        const needsSpace = current.length > 0 && !/\s$/.test(current);
+        const payload = `${needsSpace ? " " : ""}${text}`;
+        const rangeEnd = current.length;
+        return applyPromptReplacement(rangeEnd, rangeEnd, payload);
+      },
+    });
+  }, [
+    activePendingProgress,
+    applyPromptReplacement,
+    dictationTargetId,
+    environmentUnavailable,
+    isComposerApprovalState,
+    isConnecting,
+    pendingUserInputs.length,
+    promptRef,
+  ]);
+
   // Render
   // ------------------------------------------------------------------
   return (
     <form
       ref={composerFormRef}
       onSubmit={submitComposer}
-      className="mx-auto w-full min-w-0 max-w-3xl"
+      className="mx-auto w-full min-w-0 max-w-2xl"
       data-chat-composer-form="true"
     >
       <div
         className={cn(
-          "group rounded-[22px] p-px transition-colors duration-200",
+          "group rounded-[22px] transition-colors duration-200",
           composerProviderState.composerFrameClassName,
         )}
         onDragEnter={onComposerDragEnter}
@@ -2061,12 +2151,13 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
           ref={composerSurfaceRef}
           data-chat-composer-mobile-collapsed={isComposerCollapsedMobile ? "true" : "false"}
           className={cn(
-            "chat-composer-glass rounded-[20px] border transition-colors duration-200 has-focus-visible:border-ring/45",
-            isDragOverComposer ? "border-primary/70 bg-accent/45" : "border-border",
+            "rounded-[22px] border border-border/70 bg-card/95 shadow-[0_16px_48px_rgba(0,0,0,0.18)] backdrop-blur-md transition-colors duration-200 has-focus-visible:border-ring/45 dark:bg-card/55 dark:shadow-[0_20px_60px_rgba(0,0,0,0.45)]",
+            isDragOverComposer ? "border-primary/70 bg-accent/45" : null,
             environmentUnavailable ? "opacity-75" : null,
             composerProviderState.composerSurfaceClassName,
           )}
           onFocusCapture={(event) => {
+            activateDictationTarget(`chat-composer:${dictationTargetId}`);
             const activeElement = event.target;
             if (
               isComposerCollapsedMobile &&
@@ -2470,63 +2561,18 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
               )}
             >
               <div className="-m-1 flex min-w-0 flex-1 items-center gap-1 overflow-x-auto p-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
-                <ProviderModelPicker
-                  compact={isComposerFooterCompact}
-                  activeInstanceId={selectedInstanceId}
-                  model={selectedModelForPickerWithCustomFallback}
-                  lockedProvider={lockedProvider}
-                  lockedContinuationGroupKey={lockedContinuationGroupKey}
-                  instanceEntries={providerInstanceEntries}
-                  keybindings={keybindings}
-                  modelOptionsByInstance={modelOptionsByInstance}
-                  terminalOpen={terminalOpen}
-                  open={isComposerModelPickerOpen}
-                  {...(composerProviderState.modelPickerIconClassName
-                    ? {
-                        activeProviderIconClassName: composerProviderState.modelPickerIconClassName,
-                      }
-                    : {})}
-                  onOpenChange={(open) => {
-                    setIsComposerModelPickerOpen(open);
-                  }}
-                  getModelDisabledReason={getModelDisabledReason}
-                  onInstanceModelChange={onProviderModelSelect}
+                <CompactComposerControlsMenu
+                  activePlan={showPlanSidebarToggle}
+                  interactionMode={interactionMode}
+                  planSidebarLabel={planSidebarLabel}
+                  planSidebarOpen={planSidebarOpen}
+                  runtimeMode={runtimeMode}
+                  showInteractionModeToggle={composerProviderControls.showInteractionModeToggle}
+                  traitsMenuContent={providerTraitsMenuContent}
+                  onToggleInteractionMode={toggleInteractionMode}
+                  onTogglePlanSidebar={togglePlanSidebar}
+                  onRuntimeModeChange={handleRuntimeModeChange}
                 />
-
-                {isComposerFooterCompact ? (
-                  <CompactComposerControlsMenu
-                    activePlan={showPlanSidebarToggle}
-                    interactionMode={interactionMode}
-                    planSidebarLabel={planSidebarLabel}
-                    planSidebarOpen={planSidebarOpen}
-                    runtimeMode={runtimeMode}
-                    showInteractionModeToggle={composerProviderControls.showInteractionModeToggle}
-                    traitsMenuContent={providerTraitsMenuContent}
-                    onToggleInteractionMode={toggleInteractionMode}
-                    onTogglePlanSidebar={togglePlanSidebar}
-                    onRuntimeModeChange={handleRuntimeModeChange}
-                  />
-                ) : (
-                  <>
-                    {providerTraitsPicker ? (
-                      <>
-                        <Separator orientation="vertical" className="mx-0.5 hidden h-4 sm:block" />
-                        {providerTraitsPicker}
-                      </>
-                    ) : null}
-                    <ComposerFooterModeControls
-                      showInteractionModeToggle={composerProviderControls.showInteractionModeToggle}
-                      interactionMode={interactionMode}
-                      runtimeMode={runtimeMode}
-                      showPlanToggle={showPlanSidebarToggle}
-                      planSidebarLabel={planSidebarLabel}
-                      planSidebarOpen={planSidebarOpen}
-                      onToggleInteractionMode={toggleInteractionMode}
-                      onRuntimeModeChange={handleRuntimeModeChange}
-                      onTogglePlanSidebar={togglePlanSidebar}
-                    />
-                  </>
-                )}
               </div>
 
               {/* Right side: send / stop button */}
@@ -2537,6 +2583,39 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
                 }
                 className="flex shrink-0 flex-nowrap items-center justify-end gap-2"
               >
+                <CodeModelQuickPicker
+                  open={isComposerModelPickerOpen}
+                  activeSelection={{
+                    ...selectedModelSelection,
+                    model: selectedModelForPickerWithCustomFallback,
+                  }}
+                  fallbackSelection={fallbackModelSelection}
+                  providerInstanceEntries={providerInstanceEntries}
+                  modelOptionsByInstance={modelOptionsByInstance}
+                  descriptors={selectedModelOptionDescriptors}
+                  onOpenChange={setIsComposerModelPickerOpen}
+                  onSelectionChange={handleCompactModelSelectionChange}
+                />
+                <button
+                  type="button"
+                  aria-label={
+                    dictationPhase === "listening" ? "Stop dictation" : "Start voice dictation"
+                  }
+                  aria-pressed={dictationPhase === "listening"}
+                  className={cn(
+                    "inline-flex size-8 cursor-pointer items-center justify-center rounded-full transition-colors",
+                    dictationPhase === "listening"
+                      ? "bg-primary/15 text-primary"
+                      : "text-muted-foreground hover:bg-accent hover:text-foreground",
+                  )}
+                  onFocus={() => activateDictationTarget(`chat-composer:${dictationTargetId}`)}
+                  onClick={() => {
+                    activateDictationTarget(`chat-composer:${dictationTargetId}`);
+                    toggleDictation();
+                  }}
+                >
+                  <MicIcon className="size-3.5" />
+                </button>
                 <ComposerFooterPrimaryActions
                   compact={isComposerPrimaryActionsCompact}
                   activeContextWindow={activeContextWindow}

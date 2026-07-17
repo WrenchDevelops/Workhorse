@@ -57,13 +57,16 @@ Run a quick **Rescan** after setting up a new machine or changing credentials.
 
 1. Install the GitHub CLI on the machine running T3 Code:
    ```bash
+   # macOS
    brew install gh
+   # Windows
+   winget install GitHub.cli
    ```
-2. Sign in:
+2. Sign in on that same machine (or set `GH_TOKEN` / `GITHUB_TOKEN` for the T3 server process):
    ```bash
    gh auth login
    ```
-3. Open **Settings → Source Control** in T3 Code and verify GitHub shows as authenticated
+3. Open **Settings → Source Control** in T3 Code, expand GitHub setup if needed, and click **Rescan after setup**
 
 That's it—you can now clone, publish, and create pull requests.
 

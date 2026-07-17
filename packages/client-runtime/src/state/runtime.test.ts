@@ -9,6 +9,7 @@ import * as Layer from "effect/Layer";
 import * as Stream from "effect/Stream";
 import { AsyncResult, Atom, AtomRegistry } from "effect/unstable/reactivity";
 
+import { ConnectionTransientError } from "../connection/model.ts";
 import {
   environmentRpcKey,
   createAtomCommandScheduler,
@@ -21,6 +22,8 @@ import {
   settleAsyncResult,
   settlePromise,
   squashAtomCommandFailure,
+  shouldWaitForEnvironmentQueryConnection,
+  unavailableEnvironmentQueryError,
 } from "./runtime.ts";
 
 describe("settleAsyncResult", () => {
@@ -159,6 +162,58 @@ describe("environmentRpcKey", () => {
         input: originalTarget.input,
       }),
     ).not.toBe(environmentRpcKey(originalTarget));
+  });
+});
+
+describe("environment query connection gate", () => {
+  const connectedState = {
+    desired: true,
+    network: "online" as const,
+    phase: "connected" as const,
+    stage: null,
+    attempt: 1,
+    generation: 1,
+    lastFailure: null,
+    retryAt: null,
+  };
+
+  it("waits only while connection state is unknown or actively connecting", () => {
+    expect(shouldWaitForEnvironmentQueryConnection(null)).toBe(true);
+    expect(
+      shouldWaitForEnvironmentQueryConnection({
+        ...connectedState,
+        phase: "connecting",
+        stage: "opening",
+      }),
+    ).toBe(true);
+    expect(shouldWaitForEnvironmentQueryConnection(connectedState)).toBe(false);
+    expect(
+      shouldWaitForEnvironmentQueryConnection({ ...connectedState, phase: "backoff" }),
+    ).toBe(false);
+    expect(
+      shouldWaitForEnvironmentQueryConnection({ ...connectedState, phase: "blocked" }),
+    ).toBe(false);
+  });
+
+  it("includes the environment phase in unavailable query errors", () => {
+    const error = unavailableEnvironmentQueryError({
+      environmentId: EnvironmentId.make("environment-1"),
+      label: "Test environment",
+      state: {
+        ...connectedState,
+        phase: "backoff",
+        lastFailure: new ConnectionTransientError({
+          reason: "transport",
+          detail:
+            "Test environment could not establish a WebSocket connection to ws://127.0.0.1:3773/ws.",
+        }),
+      },
+    });
+
+    expect(error.message).toContain("Test environment is not connected");
+    expect(error.message).toContain("phase: backoff");
+    expect(error.message).toContain("Last failure (transport)");
+    expect(error.message).toContain("ws://127.0.0.1:3773/ws");
   });
 });
 

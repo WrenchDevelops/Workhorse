@@ -147,14 +147,31 @@ function detailForPhase(
   phase: AgentAwarenessPhase,
   thread: ProjectThreadAwarenessInput["thread"],
 ): string | undefined {
+  const title = thread.title.trim();
   if (phase === "failed") {
-    return thread.session?.lastError ?? undefined;
+    return thread.session?.lastError ?? (title ? `Failed · ${title}` : "Task failed.");
+  }
+  if (phase === "waiting_for_approval") {
+    return title ? `Needs your approval · ${title}` : "Needs your approval.";
+  }
+  if (phase === "waiting_for_input") {
+    return title ? `Needs your answer · ${title}` : "Needs your answer.";
   }
   if (phase === "completed") {
-    return "Review the completed task.";
+    return title ? `Finished · ${title}` : "Review the completed task.";
   }
-  if (phase === "running" && thread.session?.providerName) {
-    return `${thread.session.providerName} is active.`;
+  if (phase === "starting") {
+    return title ? `Starting · ${title}` : "Starting agent.";
+  }
+  if (phase === "running") {
+    const provider = thread.session?.providerName?.trim();
+    if (provider && title) return `${provider} · ${title}`;
+    if (provider) return `${provider} is working.`;
+    if (title) return `Working · ${title}`;
+    return "Agent is working.";
+  }
+  if (phase === "stale") {
+    return title ? `Update delayed · ${title}` : "Waiting for a status update.";
   }
   return undefined;
 }

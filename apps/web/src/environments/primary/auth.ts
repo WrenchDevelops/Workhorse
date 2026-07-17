@@ -1,8 +1,10 @@
 import type {
   AuthBrowserSessionResult,
   AuthClientMetadata,
+  DesktopEnvironmentBootstrap,
   AuthEnvironmentScope,
   AuthPairingCredentialResult,
+  ServerAuthDescriptor,
   ServerAuthSessionMethod,
   AuthSessionId,
   AuthSessionState,
@@ -175,15 +177,56 @@ export function takePairingTokenFromUrl(): string | null {
   return token;
 }
 
-function getDesktopBootstrapCredential(): string | null {
+function getDesktopBootstrap(): DesktopEnvironmentBootstrap | null {
   // Both backends share the same bootstrap token (DesktopBackendConfiguration
   // mints one tokenRef and feeds it to both resolvers), so picking the
   // primary entry is fine even when the WSL backend is also registered.
   const bootstraps = window.desktopBridge?.getLocalEnvironmentBootstraps() ?? [];
-  const primary = bootstraps.find((entry) => entry.id === PRIMARY_LOCAL_ENVIRONMENT_ID);
+  return bootstraps.find((entry) => entry.id === PRIMARY_LOCAL_ENVIRONMENT_ID) ?? null;
+}
+
+function getDesktopBootstrapCredential(): string | null {
+  const primary = getDesktopBootstrap();
   return typeof primary?.bootstrapToken === "string" && primary.bootstrapToken.length > 0
     ? primary.bootstrapToken
     : null;
+}
+
+function fallbackAuthDescriptor(): ServerAuthDescriptor {
+  const desktopBootstrap = getDesktopBootstrap();
+  if (desktopBootstrap) {
+    const port = (() => {
+      try {
+        if (!desktopBootstrap.httpBaseUrl) return "";
+        return new URL(desktopBootstrap.httpBaseUrl).port;
+      } catch {
+        return "";
+      }
+    })();
+    return {
+      policy: "desktop-managed-local",
+      bootstrapMethods: ["desktop-bootstrap"],
+      sessionMethods: ["browser-session-cookie", "bearer-access-token", "dpop-access-token"],
+      sessionCookieName: port ? `t3_session_${port}` : "t3_session",
+    };
+  }
+  return {
+    policy: "loopback-browser",
+    bootstrapMethods: ["one-time-token"],
+    sessionMethods: ["browser-session-cookie"],
+    sessionCookieName: "t3_session",
+  };
+}
+
+function isPersistentSessionStateFailure(error: unknown): boolean {
+  return isPrimaryEnvironmentRequestError(error) && error.operation === "fetch-session-state";
+}
+
+function fallbackUnauthenticatedSessionState(): AuthSessionState {
+  return {
+    authenticated: false,
+    auth: fallbackAuthDescriptor(),
+  };
 }
 
 export async function fetchSessionState(): Promise<AuthSessionState> {
@@ -276,7 +319,7 @@ async function waitForAuthenticatedSessionAfterBootstrap(): Promise<AuthSessionS
   }
 }
 
-const TRANSIENT_BOOTSTRAP_STATUS_CODES = new Set([502, 503, 504]);
+const TRANSIENT_BOOTSTRAP_STATUS_CODES = new Set([500, 502, 503, 504]);
 const BOOTSTRAP_RETRY_TIMEOUT_MS = 15_000;
 const BOOTSTRAP_RETRY_STEP_MS = 500;
 
@@ -319,7 +362,12 @@ function isTransientBootstrapError(error: unknown): boolean {
 
 async function bootstrapServerAuth(): Promise<ServerAuthGateState> {
   const bootstrapCredential = getDesktopBootstrapCredential();
-  const currentSession = await fetchSessionState();
+  const currentSession = await fetchSessionState().catch((error: unknown) => {
+    if (isPersistentSessionStateFailure(error)) {
+      return fallbackUnauthenticatedSessionState();
+    }
+    throw error;
+  });
   if (currentSession.authenticated) {
     return { status: "authenticated" };
   }
@@ -333,7 +381,12 @@ async function bootstrapServerAuth(): Promise<ServerAuthGateState> {
 
   try {
     await exchangeBootstrapCredential(bootstrapCredential);
-    await waitForAuthenticatedSessionAfterBootstrap();
+    await waitForAuthenticatedSessionAfterBootstrap().catch((error: unknown) => {
+      if (isPersistentSessionStateFailure(error)) {
+        return fallbackUnauthenticatedSessionState();
+      }
+      throw error;
+    });
     return { status: "authenticated" };
   } catch (error) {
     return {

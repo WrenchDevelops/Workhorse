@@ -34,7 +34,10 @@ export function createEnvironmentCatalogAtoms<R, E>(
     Stream.unwrap(
       EnvironmentRegistry.EnvironmentRegistry.pipe(
         Effect.map((registry) =>
-          SubscriptionRef.changes(registry.entries).pipe(
+          Stream.concat(
+            Stream.fromEffect(SubscriptionRef.get(registry.entries)),
+            SubscriptionRef.changes(registry.entries),
+          ).pipe(
             Stream.map((entries) => ({
               isReady: true,
               entries,
@@ -53,7 +56,12 @@ export function createEnvironmentCatalogAtoms<R, E>(
   const networkStatusAtom = runtime.atom(
     Stream.unwrap(
       EnvironmentRegistry.EnvironmentRegistry.pipe(
-        Effect.map((registry) => SubscriptionRef.changes(registry.networkStatus)),
+        Effect.map((registry) =>
+          Stream.concat(
+            Stream.fromEffect(SubscriptionRef.get(registry.networkStatus)),
+            SubscriptionRef.changes(registry.networkStatus),
+          ),
+        ),
       ),
     ),
     { initialValue: "unknown" as const },
@@ -69,7 +77,12 @@ export function createEnvironmentCatalogAtoms<R, E>(
         environmentId,
         Stream.unwrap(
           EnvironmentSupervisor.EnvironmentSupervisor.pipe(
-            Effect.map((supervisor) => SubscriptionRef.changes(supervisor.state)),
+            Effect.map((supervisor) =>
+              Stream.concat(
+                Stream.fromEffect(SubscriptionRef.get(supervisor.state)),
+                SubscriptionRef.changes(supervisor.state),
+              ),
+            ),
           ),
         ),
       ),

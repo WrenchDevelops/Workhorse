@@ -19,6 +19,8 @@ import { RelayClientInstallDialog } from "../components/cloud/RelayClientInstall
 import { SshPasswordPromptDialog } from "../components/desktop/SshPasswordPromptDialog";
 import { ProviderUpdateLaunchNotification } from "../components/ProviderUpdateLaunchNotification";
 import { SlowRpcRequestToastCoordinator } from "../components/SlowRpcRequestToastCoordinator";
+import { DictationController } from "../dictation/DictationController";
+import { WorkhorsePermissionPrompt } from "../components/WorkhorsePermissionPrompt";
 import { Button } from "../components/ui/button";
 import {
   AnchoredToastProvider,
@@ -135,6 +137,8 @@ function RootRouteView() {
         <HostedStaticEnvironmentBootstrap />
         {primaryEnvironmentAuthenticated ? <EventRouter /> : null}
         {primaryEnvironmentAuthenticated ? <ProviderUpdateLaunchNotification /> : null}
+        <DictationController />
+        <WorkhorsePermissionPrompt />
         {appShell}
       </AnchoredToastProvider>
     </ToastProvider>
@@ -306,7 +310,9 @@ function EventRouter() {
         );
       useUiStateStore.getState().setProjectExpanded(bootstrapProjectKey, true);
 
-      if (readPathname() !== "/") {
+      // Keep Command Center home intact; Code mode owns thread deep-links.
+      const path = readPathname();
+      if (path === "/" || path === "/work" || path === "/code") {
         return;
       }
       if (handledBootstrapThreadIdRef.current === payload.bootstrapThreadId) {

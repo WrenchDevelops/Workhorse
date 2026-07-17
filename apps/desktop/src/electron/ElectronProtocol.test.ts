@@ -78,7 +78,7 @@ describe("ElectronProtocol", () => {
         handleMock.mock.calls.map((call) => call[0]),
         ["t3code-dev"],
       );
-      assert.equal(netFetchMock.mock.calls[0]?.[0], "http://127.0.0.1:3773/api/health?verbose=1");
+      assert.equal(netFetchMock.mock.calls[0]?.[0], "http://127.0.0.1:3774/api/health?verbose=1");
       const forwardedHeaders = new Headers(netFetchMock.mock.calls[0]?.[1]?.headers);
       assert.equal(forwardedHeaders.get("accept"), "application/json");
       assert.isNull(forwardedHeaders.get("origin"));
@@ -138,6 +138,39 @@ describe("ElectronProtocol", () => {
 
       assert.equal(yield* Effect.promise(() => response.text()), "ready");
       assert.equal(netFetchMock.mock.calls.length, 2);
+    }).pipe(Effect.provide(ElectronProtocol.layer)),
+  );
+
+  it.effect("routes Workhorse API paths to the backend origin in desktop dev", () =>
+    Effect.gen(function* () {
+      let handler: ((request: Request) => Promise<Response>) | undefined;
+      handleMock.mockImplementation((_scheme, nextHandler) => {
+        handler = nextHandler;
+      });
+      netFetchMock.mockResolvedValue(new Response(JSON.stringify({ state: "running" }), {
+        headers: { "content-type": "application/json" },
+      }));
+
+      yield* Effect.scoped(
+        Effect.gen(function* () {
+          const protocol = yield* ElectronProtocol.ElectronProtocol;
+          yield* protocol.registerDesktopProtocol({
+            scheme: "t3code-dev",
+            targetOrigin: new URL("http://127.0.0.1:5733/"),
+            backendOrigin: new URL("http://127.0.0.1:13773/"),
+            clerkFrontendApiHostname: undefined,
+          });
+          assert.isDefined(handler);
+          yield* Effect.promise(() =>
+            handler!(new Request("t3code-dev://app/api/workhorse/ollama/status")),
+          );
+        }),
+      );
+
+      assert.equal(
+        netFetchMock.mock.calls[0]?.[0],
+        "http://127.0.0.1:13773/api/workhorse/ollama/status",
+      );
     }).pipe(Effect.provide(ElectronProtocol.layer)),
   );
 

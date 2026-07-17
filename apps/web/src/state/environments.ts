@@ -9,6 +9,7 @@ import * as Option from "effect/Option";
 import { useMemo } from "react";
 
 import { environmentCatalog } from "../connection/catalog";
+import { isDesktopLocalConnectionTarget } from "../connection/desktopLocal";
 import { environmentPresentations, useEnvironmentPresentation } from "./presentation";
 import { primaryEnvironmentIdAtom } from "./primaryEnvironment";
 import { useEnvironmentQuery } from "./query";
@@ -75,6 +76,20 @@ export function useEnvironment(
 
 export function usePrimaryEnvironment(): EnvironmentPresentation | null {
   return useEnvironment(usePrimaryEnvironmentId());
+}
+
+export function useSettingsEnvironment(): EnvironmentPresentation | null {
+  const { environments } = useEnvironments();
+  const primaryEnvironment = usePrimaryEnvironment();
+
+  return useMemo(
+    () =>
+      primaryEnvironment ??
+      environments.find((environment) => isDesktopLocalConnectionTarget(environment.entry.target)) ??
+      environments[0] ??
+      null,
+    [environments, primaryEnvironment],
+  );
 }
 
 export function useEnvironmentHttpBaseUrl(environmentId: EnvironmentId | null): string | null {

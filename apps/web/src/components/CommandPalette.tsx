@@ -24,13 +24,18 @@ import {
   ArrowDownIcon,
   ArrowLeftIcon,
   ArrowUpIcon,
+  BotIcon,
+  CheckSquareIcon,
   CornerLeftUpIcon,
   FolderIcon,
   FolderPlusIcon,
+  Grid2X2Icon,
   LinkIcon,
   MessageSquareIcon,
   SettingsIcon,
+  ShieldCheckIcon,
   SquarePenIcon,
+  ZapIcon,
 } from "lucide-react";
 import {
   useCallback,
@@ -1041,6 +1046,64 @@ function OpenCommandPaletteDialog(props: {
       keepOpen: true,
       run: async () => {
         startAddProjectBrowse(wslAddProjectEnvironmentOption.environmentId);
+      },
+    });
+  }
+
+  const workNavItems = [
+    {
+      value: "action:work-today",
+      title: "Work · Today",
+      searchTerms: ["work", "today", "dashboard", "workspace"],
+      to: "/work" as const,
+      icon: <Grid2X2Icon className={ITEM_ICON_CLASS} />,
+    },
+    {
+      value: "action:work-agents",
+      title: "Work · Agents",
+      searchTerms: ["work", "agents", "runs", "jobs"],
+      to: "/work/agents" as const,
+      icon: <BotIcon className={ITEM_ICON_CLASS} />,
+    },
+    {
+      value: "action:work-tasks",
+      title: "Work · Tasks",
+      searchTerms: ["work", "tasks", "todo"],
+      to: "/work/tasks" as const,
+      icon: <CheckSquareIcon className={ITEM_ICON_CLASS} />,
+    },
+    {
+      value: "action:work-approvals",
+      title: "Work · Approvals",
+      searchTerms: ["work", "approvals", "permissions"],
+      to: "/work/approvals" as const,
+      icon: <ShieldCheckIcon className={ITEM_ICON_CLASS} />,
+    },
+    {
+      value: "action:work-automations",
+      title: "Work · Automations",
+      searchTerms: ["work", "automations", "recurring", "schedule"],
+      to: "/work/automations" as const,
+      icon: <ZapIcon className={ITEM_ICON_CLASS} />,
+    },
+    {
+      value: "action:work-archive",
+      title: "Work · Archive",
+      searchTerms: ["work", "archive", "history"],
+      to: "/work/archive" as const,
+      icon: <FolderIcon className={ITEM_ICON_CLASS} />,
+    },
+  ];
+
+  for (const item of workNavItems) {
+    actionItems.push({
+      kind: "action",
+      value: item.value,
+      searchTerms: item.searchTerms,
+      title: item.title,
+      icon: item.icon,
+      run: async () => {
+        await navigate({ to: item.to });
       },
     });
   }

@@ -15,6 +15,10 @@
       "types": "./src/agentAwareness.ts",
       "import": "./src/agentAwareness.ts"
     },
+    "./notchProjection": {
+      "types": "./src/notchProjection.ts",
+      "import": "./src/notchProjection.ts"
+    },
     "./git": {
       "types": "./src/git.ts",
       "import": "./src/git.ts"

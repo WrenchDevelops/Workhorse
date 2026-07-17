@@ -492,6 +492,16 @@ export const OpenAI: Icon = ({ className, ...props }) => (
   </svg>
 );
 
+export const OpenRouterIcon: Icon = ({ className, ...props }) => (
+  <svg {...props} viewBox="0 0 512 512" className={cn("fill-current", className)}>
+    <path
+      d="M48 175.5c69.3-5.9 105.1-31.5 150.4-63.9C236 84.8 279.3 53.8 349.8 43.8V99l114.8 70.2-114.8 70.2v-67.1c-52.7 8.3-84.1 30.8-124.2 59.5C181.7 263.1 127 302.3 48 308.1V175.5Zm0 80.4c79 5.8 133.7 45 177.6 76.3 40.1 28.7 71.5 51.2 124.2 59.5v-67.1l114.8 70.2L349.8 465v-55.2c-70.5-10-113.8-41-151.4-67.8C153.1 309.6 117.3 284 48 278.1v-22.2Z"
+      fillRule="evenodd"
+      clipRule="evenodd"
+    />
+  </svg>
+);
+
 export const ClaudeAI: Icon = ({ className, ...props }) => (
   <svg
     {...props}

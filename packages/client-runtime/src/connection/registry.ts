@@ -637,7 +637,12 @@ export const make = Effect.gen(function* () {
       environmentId,
       Stream.unwrap(
         EnvironmentSupervisor.EnvironmentSupervisor.pipe(
-          Effect.map((supervisor) => SubscriptionRef.changes(supervisor.state)),
+          Effect.map((supervisor) =>
+            Stream.concat(
+              Stream.fromEffect(SubscriptionRef.get(supervisor.state)),
+              SubscriptionRef.changes(supervisor.state),
+            ),
+          ),
         ),
       ),
     );

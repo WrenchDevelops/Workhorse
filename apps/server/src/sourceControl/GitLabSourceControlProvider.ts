@@ -97,7 +97,7 @@ export const discovery = {
   parseAuth: parseGitLabAuth,
   refineUnknownRemote: refineUnknownGitLabRemote,
   installHint:
-    "Install the GitLab command-line tool (`glab`) from https://gitlab.com/gitlab-org/cli or your package manager (for example `brew install glab`).",
+    "Install the GitLab CLI (`glab`) from https://gitlab.com/gitlab-org/cli (Windows: `winget install GitLab.cli`, macOS: `brew install glab`).",
 } satisfies SourceControlCliDiscoverySpec;
 
 export const make = Effect.gen(function* () {

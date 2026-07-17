@@ -55,3 +55,5 @@ agents.
   examples of idiomatic usage, tests, module structure, and API design.
 - When writing relay infrastructure code with Alchemy, inspect `.repos/alchemy-effect/` for examples of
   idiomatic usage, tests, module structure, and API design.
+- When working on dictation / mic HUD UX, inspect `.repos/openwhispr/` (OpenWhispr) for recording-panel
+  patterns. Sync with `bun run sync:repos --repo openwhispr` (branch-only pin on `main`).

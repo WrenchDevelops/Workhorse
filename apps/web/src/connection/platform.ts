@@ -32,6 +32,7 @@ import {
   type DesktopSshEnvironmentTarget,
   PRIMARY_LOCAL_ENVIRONMENT_ID,
 } from "@t3tools/contracts";
+import * as Cause from "effect/Cause";
 import * as Clock from "effect/Clock";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
@@ -565,9 +566,23 @@ const platformConnectionSourceLayer = Layer.effect(
       return registrations as ReadonlyArray<PlatformConnectionRegistration>;
     }).pipe(Effect.provide(FetchHttpClient.layer));
 
+    const safeBuildPlatformRegistrations = buildPlatformRegistrations.pipe(
+      Effect.catchCause((cause) =>
+        Effect.logWarning("Could not refresh platform environment registrations; retrying.", {
+          cause: Cause.pretty(cause),
+        }).pipe(Effect.as([] as ReadonlyArray<PlatformConnectionRegistration>)),
+      ),
+    );
+
     return PlatformConnectionSource.of({
-      registrations: Stream.tick(PLATFORM_POLL_INTERVAL).pipe(
-        Stream.mapEffect(() => buildPlatformRegistrations),
+      // Register immediately when possible, then keep polling. A backend may
+      // still be starting at the first read, so a failed read must not end the
+      // stream; the next poll is what discovers it once it is listening.
+      registrations: Stream.concat(
+        Stream.fromEffect(safeBuildPlatformRegistrations),
+        Stream.tick(PLATFORM_POLL_INTERVAL).pipe(
+          Stream.mapEffect(() => safeBuildPlatformRegistrations),
+        ),
       ),
     });
   }),

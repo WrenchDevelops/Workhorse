@@ -1,0 +1,10 @@
+{
+  "name": "@t3tools/notch",
+  "private": true,
+  "scripts": {
+    "build": "node scripts/dotnet.mjs build --configuration Release",
+    "dev": "node scripts/dotnet.mjs run",
+    "test": "node scripts/dotnet.mjs test",
+    "typecheck": "node scripts/dotnet.mjs build --configuration Debug"
+  }
+}

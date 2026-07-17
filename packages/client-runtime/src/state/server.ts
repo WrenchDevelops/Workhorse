@@ -190,7 +190,7 @@ export function serverConfigStateChanges(environmentId: EnvironmentId) {
     Stream.unwrap(
       makeEnvironmentServerConfigState().pipe(
         Effect.map((state) =>
-          SubscriptionRef.changes(state).pipe(
+          Stream.concat(Stream.fromEffect(SubscriptionRef.get(state)), SubscriptionRef.changes(state)).pipe(
             Stream.filterMap((projection) =>
               Option.match(projection, {
                 onNone: () => Result.failVoid,

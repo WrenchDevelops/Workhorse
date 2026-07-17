@@ -6,15 +6,15 @@
       name="viewport"
       content="width=device-width, initial-scale=1.0, viewport-fit=cover, interactive-widget=resizes-content"
     />
-    <meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)" />
-    <meta name="theme-color" content="#161616" media="(prefers-color-scheme: dark)" />
-    <meta name="theme-color" content="#161616" />
+    <meta name="theme-color" content="#f2e9d7" media="(prefers-color-scheme: light)" />
+    <meta name="theme-color" content="#1f1f1e" media="(prefers-color-scheme: dark)" />
+    <meta name="theme-color" content="#1f1f1e" />
     <link rel="icon" href="/favicon.ico" sizes="48x48" />
     <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
     <script>
       (() => {
-        const LIGHT_BACKGROUND = "#ffffff";
-        const DARK_BACKGROUND = "#161616";
+        const LIGHT_BACKGROUND = "#f2e9d7";
+        const DARK_BACKGROUND = "#1f1f1e";
         const themeColorMeta = document.querySelector('meta[name="theme-color"]');
         try {
           const storedTheme = window.localStorage.getItem("t3code:theme");
@@ -45,8 +45,8 @@
       }
 
       body {
-        background: #ffffff;
-        color: #262626;
+        background: #f2e9d7;
+        color: #373734;
         font-family:
           "DM Sans Variable",
           "DM Sans",
@@ -58,8 +58,8 @@
       }
 
       html.dark body {
-        background: #161616;
-        color: #f5f5f5;
+        background: #1f1f1e;
+        color: #c3c295;
       }
 
       #boot-shell {
@@ -70,27 +70,89 @@
         background: inherit;
       }
 
-      #boot-shell-card {
+      #boot-shell-loader {
         display: flex;
         align-items: center;
         justify-content: center;
-        width: 96px;
-        height: 96px;
+        gap: 10px;
+        width: min(220px, 70vw);
+        height: 28px;
       }
 
-      #boot-shell-logo {
-        width: 64px;
-        height: 64px;
-        object-fit: contain;
+      #boot-shell-loader span {
+        display: block;
+        width: 10px;
+        height: 10px;
+        border-radius: 999px;
+        background: #da7757;
+        opacity: 0.28;
+        transform: translateX(-28px) scale(0.72);
+        animation: boot-ball 1.35s cubic-bezier(0.45, 0.05, 0.25, 1) infinite;
+      }
+
+      #boot-shell-loader span:nth-child(1) {
+        animation-delay: 0s;
+      }
+      #boot-shell-loader span:nth-child(2) {
+        animation-delay: 0.12s;
+      }
+      #boot-shell-loader span:nth-child(3) {
+        animation-delay: 0.24s;
+      }
+      #boot-shell-loader span:nth-child(4) {
+        animation-delay: 0.36s;
+      }
+      #boot-shell-loader span:nth-child(5) {
+        animation-delay: 0.48s;
+      }
+
+      @keyframes boot-ball {
+        0% {
+          opacity: 0.2;
+          transform: translateX(-34px) scale(0.65);
+        }
+        35% {
+          opacity: 1;
+          transform: translateX(0) scale(1);
+        }
+        70% {
+          opacity: 0.55;
+          transform: translateX(28px) scale(0.82);
+        }
+        100% {
+          opacity: 0.15;
+          transform: translateX(40px) scale(0.6);
+        }
+      }
+
+      @media (prefers-reduced-motion: reduce) {
+        #boot-shell-loader span {
+          animation: none;
+          opacity: 0.7;
+          transform: none;
+        }
+
+        #boot-shell-loader span:nth-child(odd) {
+          opacity: 0.4;
+        }
       }
     </style>
-    <title>T3 Code (Alpha)</title>
+    <title>Vibe Island</title>
   </head>
   <body>
     <div id="root">
       <div id="boot-shell">
-        <div id="boot-shell-card" aria-label="T3 Code splash screen">
-          <img id="boot-shell-logo" src="/apple-touch-icon.png" alt="T3 Code" />
+        <div
+          id="boot-shell-loader"
+          aria-label="Loading"
+          role="status"
+          aria-live="polite"
+        >
+          <span></span>
+          <span></span>
+          <span></span>
+          <span></span>
+          <span></span>
         </div>
       </div>
     </div>

@@ -348,7 +348,7 @@ it("parses GitHub auth status accounts by host and active state", () => {
 });
 
 it("reports unauthenticated when GitHub JSON has accounts but none are valid", () => {
-  const auth = GitHubSourceControlProvider.discovery.parseAuth(
+  const auth = GitHubSourceControlProvider.parseGitHubAuth(
     processResult(
       JSON.stringify({
         hosts: {
@@ -366,6 +366,7 @@ it("reports unauthenticated when GitHub JSON has accounts but none are valid", (
         },
       }),
     ),
+    {},
   );
 
   assert.deepStrictEqual(
@@ -378,6 +379,27 @@ it("reports unauthenticated when GitHub JSON has accounts but none are valid", (
       status: "unauthenticated",
       host: Option.some("github.com"),
       detail: Option.some("The token in keyring is invalid."),
+    },
+  );
+});
+
+it("treats GH_TOKEN as authenticated when gh auth hosts are empty", () => {
+  const auth = GitHubSourceControlProvider.parseGitHubAuth(
+    processResult('{"hosts":{}}', {
+      exitCode: ChildProcessSpawner.ExitCode(1),
+      stderr: "You are not logged into any GitHub hosts. To log in, run: gh auth login",
+    }),
+    { GH_TOKEN: "ghp_test_token" },
+  );
+
+  assert.deepStrictEqual(
+    {
+      status: auth.status,
+      detail: auth.detail,
+    },
+    {
+      status: "authenticated",
+      detail: Option.some("Authenticated via GH_TOKEN or GITHUB_TOKEN on the server."),
     },
   );
 });

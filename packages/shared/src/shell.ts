@@ -510,7 +510,9 @@ const isExecutableFile = Effect.fn("shell.isExecutableFile")(function* (
   return canExecuteFile(filePath);
 });
 
-const resolveCommandPathForPlatform = Effect.fn("shell.resolveCommandPathForPlatform")(function* (
+// Untraced so availability probes (isCommandAvailable) do not emit failing
+// spans for expected "command not installed" lookups in Trace Diagnostics.
+const resolveCommandPathForPlatform = Effect.fnUntraced(function* (
   command: string,
   options: CommandAvailabilityOptions & { readonly platform: NodeJS.Platform },
 ): Effect.fn.Return<string, CommandResolutionError, FileSystem.FileSystem | Path.Path> {
@@ -602,7 +604,12 @@ export const isCommandAvailable = Effect.fn("shell.isCommandAvailable")(function
   command: string,
   options: CommandAvailabilityOptions = {},
 ) {
-  return yield* resolveCommandPath(command, options).pipe(
+  // Call the untraced resolver directly so missing-editor / missing-CLI probes
+  // do not register CommandResolutionError as Trace Diagnostics failures.
+  return yield* resolveCommandPathForPlatform(command, {
+    env: options.env ?? (yield* HostProcessEnvironment),
+    platform: yield* HostProcessPlatform,
+  }).pipe(
     Effect.as(true),
     Effect.catchTag("CommandResolutionError", () => Effect.succeed(false)),
   );
@@ -615,9 +622,23 @@ export function resolveKnownWindowsCliDirs(env: NodeJS.ProcessEnv): ReadonlyArra
 
   return [
     ...(appData ? [`${appData}\\npm`] : []),
-    ...(localAppData ? [`${localAppData}\\Programs\\nodejs`, `${localAppData}\\Volta\\bin`] : []),
+    ...(localAppData
+      ? [
+          `${localAppData}\\Programs\\nodejs`,
+          `${localAppData}\\Programs\\OpenAI\\Codex\\bin`,
+          `${localAppData}\\Programs\\cursor\\resources\\app\\bin`,
+          `${localAppData}\\cursor-agent`,
+          `${localAppData}\\Volta\\bin`,
+        ]
+      : []),
     ...(localAppData ? [`${localAppData}\\pnpm`] : []),
-    ...(userProfile ? [`${userProfile}\\.bun\\bin`, `${userProfile}\\scoop\\shims`] : []),
+    ...(userProfile
+      ? [
+          `${userProfile}\\.local\\bin`,
+          `${userProfile}\\.bun\\bin`,
+          `${userProfile}\\scoop\\shims`,
+        ]
+      : []),
   ];
 }
 

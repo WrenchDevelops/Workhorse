@@ -993,6 +993,27 @@ export interface DesktopBridge {
     position?: { x: number; y: number },
   ) => Promise<T | null>;
   openExternal: (url: string) => Promise<boolean>;
+  financeGoogleConnect?: () => Promise<{ email: string; scopes: readonly string[] }>;
+  financeGoogleDisconnect?: () => Promise<void>;
+  financeGoogleStatus?: () => Promise<{
+    connected: boolean;
+    oauthConfigured: boolean;
+    email?: string;
+    scopes: readonly string[];
+  }>;
+  /** Returns sanitized finance email payloads. OAuth tokens never reach the renderer. */
+  financeGmailFetch?: () => Promise<{
+    messages: ReadonlyArray<{
+      gmailId: string;
+      threadId?: string;
+      rfcMessageId?: string;
+      from: string;
+      subject: string;
+      internalDate: string;
+      snippet: string;
+      bodyText: string;
+    }>;
+  }>;
   onMenuAction: (listener: (action: string) => void) => () => void;
   getUpdateState: () => Promise<DesktopUpdateState>;
   setUpdateChannel: (channel: DesktopUpdateChannel) => Promise<DesktopUpdateState>;

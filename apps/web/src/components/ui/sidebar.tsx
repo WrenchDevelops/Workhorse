@@ -24,6 +24,37 @@ import * as Schema from "effect/Schema";
 
 const SIDEBAR_COOKIE_NAME = "sidebar_state";
 const SIDEBAR_COOKIE_MAX_AGE = 60 * 60 * 24 * 7;
+
+async function persistSidebarOpenState(openState: boolean): Promise<void> {
+  const value = String(openState);
+  const expiresAt = Date.now() + SIDEBAR_COOKIE_MAX_AGE * 1000;
+
+  try {
+    setLocalStorageItem(SIDEBAR_COOKIE_NAME, value, Schema.String);
+  } catch {
+    // localStorage can be unavailable in private/sandboxed contexts.
+  }
+
+  try {
+    if ("cookieStore" in globalThis && typeof cookieStore?.set === "function") {
+      await cookieStore.set({
+        expires: expiresAt,
+        name: SIDEBAR_COOKIE_NAME,
+        path: "/",
+        value,
+      });
+      return;
+    }
+  } catch {
+    // cookieStore can throw on insecure origins / blocked cookies (Electron, localhost).
+  }
+
+  try {
+    document.cookie = `${SIDEBAR_COOKIE_NAME}=${encodeURIComponent(value)}; path=/; max-age=${SIDEBAR_COOKIE_MAX_AGE}; SameSite=Lax`;
+  } catch {
+    // Persistence is best-effort; sidebar still works without it.
+  }
+}
 const SIDEBAR_WIDTH = "16rem";
 const SIDEBAR_WIDTH_MOBILE = "calc(100vw - var(--spacing(3)))";
 const SIDEBAR_WIDTH_ICON = "3rem";
@@ -112,7 +143,7 @@ function SidebarProvider({
   const [_open, _setOpen] = React.useState(defaultOpen);
   const open = openProp ?? _open;
   const setOpen = React.useCallback(
-    async (value: boolean | ((value: boolean) => boolean)) => {
+    (value: boolean | ((value: boolean) => boolean)) => {
       const openState = typeof value === "function" ? value(open) : value;
       if (setOpenProp) {
         setOpenProp(openState);
@@ -120,13 +151,8 @@ function SidebarProvider({
         _setOpen(openState);
       }
 
-      // This sets the cookie to keep the sidebar state.
-      await cookieStore.set({
-        expires: Date.now() + SIDEBAR_COOKIE_MAX_AGE * 1000,
-        name: SIDEBAR_COOKIE_NAME,
-        path: "/",
-        value: String(openState),
-      });
+      // Best-effort persistence — never let cookie failures surface as uncaught rejections.
+      void persistSidebarOpenState(openState);
     },
     [setOpenProp, open],
   );

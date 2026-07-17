@@ -97,7 +97,13 @@ function makeElectronWindowLayer(window: ReturnType<typeof makeTestWindow>["wind
       focusedMainOrFirst: Effect.succeed(Option.some(window as Electron.BrowserWindow)),
       setMain: () => Effect.void,
       clearMain: () => Effect.void,
-      reveal: () => Effect.void,
+      reveal: (target) =>
+        Effect.sync(() => {
+          if (typeof target.isMinimized === "function" && target.isMinimized()) {
+            target.restore();
+          }
+          target.focus();
+        }),
       sendAll: () => Effect.void,
       destroyAll: Effect.void,
       syncAllAppearance: () => Effect.void,
@@ -198,9 +204,22 @@ describe("DesktopSshPasswordPrompts", () => {
   });
 
   it.effect("keeps a submitted password when a later presentation step fails", () => {
-    const testWindow = makeTestWindow({
-      isMinimizedError: new Error("failed to read minimized state"),
-    });
+    const testWindow = makeTestWindow();
+    const failingRevealLayer = Layer.succeed(
+      ElectronWindow.ElectronWindow,
+      ElectronWindow.ElectronWindow.of({
+        create: () => Effect.die("unexpected BrowserWindow creation"),
+        main: Effect.succeed(Option.some(testWindow.window as Electron.BrowserWindow)),
+        currentMainOrFirst: Effect.succeed(Option.some(testWindow.window as Electron.BrowserWindow)),
+        focusedMainOrFirst: Effect.succeed(Option.some(testWindow.window as Electron.BrowserWindow)),
+        setMain: () => Effect.void,
+        clearMain: () => Effect.void,
+        reveal: () => Effect.die(new Error("failed to reveal window")),
+        sendAll: () => Effect.void,
+        destroyAll: Effect.void,
+        syncAllAppearance: () => Effect.void,
+      }),
+    );
 
     return Effect.gen(function* () {
       const prompts = yield* DesktopSshPasswordPrompts.DesktopSshPasswordPrompts;
@@ -223,7 +242,16 @@ describe("DesktopSshPasswordPrompts", () => {
       assert.equal(password, "secret");
       assert.equal(testWindow.isFocused(), false);
       assert.equal(testWindow.closedListenerCount(), 0);
-    }).pipe(Effect.provide(makeLayer(testWindow.window)), Effect.scoped);
+    }).pipe(
+      Effect.provide(
+        DesktopSshPasswordPrompts.layer({ passwordPromptTimeoutMs: 1_000 }).pipe(
+          Layer.provide(failingRevealLayer),
+          Layer.provide(NodeServices.layer),
+          Layer.provideMerge(TestClock.layer()),
+        ),
+      ),
+      Effect.scoped,
+    );
   });
 
   it.effect("classifies a failed initial window availability check", () => {

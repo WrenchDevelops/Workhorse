@@ -510,6 +510,7 @@ export const make = Effect.fn("EnvironmentSupervisor.make")(function* (
             "environment.id": target.environmentId,
             "environment.label": target.label,
             "cause.reason_count": establishment.exit.cause.reasons.length,
+            "error.message": defect instanceof Error ? defect.message : String(defect),
             ...safeErrorLogAttributes(defect),
           }),
         );
@@ -628,6 +629,14 @@ export const make = Effect.fn("EnvironmentSupervisor.make")(function* (
       const attemptSpan: Option.Option<Tracer.Span> = outcome.failure.attemptSpan;
       const error: ConnectionAttemptError = outcome.failure.error;
       latestFailure = error;
+      yield* Effect.logWarning("Environment connection attempt failed.", {
+        environmentId: target.environmentId,
+        label: target.label,
+        attempt,
+        errorTag: error._tag,
+        reason: error.reason,
+        detail: error.detail,
+      });
       if (error._tag === "ConnectionBlockedError") {
         const blockedIntent = yield* Ref.get(intent);
         yield* setState({

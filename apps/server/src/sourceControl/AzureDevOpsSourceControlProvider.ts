@@ -47,7 +47,7 @@ export const discovery = {
   authArgs: ["account", "show", "--query", "user.name", "-o", "tsv"],
   parseAuth: parseAzureAuth,
   installHint:
-    "Install the Azure command-line tools (`az`), then enable Azure DevOps support with `az extension add --name azure-devops`.",
+    "Install Azure CLI (`az`) from https://learn.microsoft.com/cli/azure/install-azure-cli (Windows: `winget install Microsoft.AzureCLI`), then run `az extension add --name azure-devops` and `az login`.",
 } satisfies SourceControlCliDiscoverySpec;
 
 function toChangeRequest(summary: {

@@ -34,10 +34,12 @@ const CLIENT_SETTINGS_PERSISTENCE_ERROR_SCOPE = "[CLIENT_SETTINGS]";
 
 const clientSettingsListeners = new Set<() => void>();
 const clientSettingsHydrationListeners = new Set<() => void>();
+const serverSettingsOverrideListeners = new Set<() => void>();
 let clientSettingsSnapshot = DEFAULT_CLIENT_SETTINGS;
 let clientSettingsHydrated = false;
 let clientSettingsHydrationPromise: Promise<void> | null = null;
 let clientSettingsHydrationGeneration = 0;
+let serverSettingsOverrideSnapshot: Partial<ServerSettings> = {};
 
 function emitClientSettingsChange() {
   for (const listener of clientSettingsListeners) {
@@ -51,8 +53,18 @@ function emitClientSettingsHydrationChange() {
   }
 }
 
+function emitServerSettingsOverrideChange() {
+  for (const listener of serverSettingsOverrideListeners) {
+    listener();
+  }
+}
+
 function getClientSettingsSnapshot(): ClientSettings {
   return clientSettingsSnapshot;
+}
+
+function getServerSettingsOverrideSnapshot(): Partial<ServerSettings> {
+  return serverSettingsOverrideSnapshot;
 }
 
 function replaceClientSettingsSnapshot(settings: ClientSettings): void {
@@ -85,6 +97,13 @@ function subscribeClientSettingsHydration(listener: () => void): () => void {
   void hydrateClientSettings();
   return () => {
     clientSettingsHydrationListeners.delete(listener);
+  };
+}
+
+function subscribeServerSettingsOverride(listener: () => void): () => void {
+  serverSettingsOverrideListeners.add(listener);
+  return () => {
+    serverSettingsOverrideListeners.delete(listener);
   };
 }
 
@@ -138,6 +157,14 @@ function persistClientSettings(settings: ClientSettings): void {
         ...safeErrorLogAttributes(error),
       });
     });
+}
+
+function applyServerSettingsOverride(patch: ServerSettingsPatch): void {
+  serverSettingsOverrideSnapshot = {
+    ...serverSettingsOverrideSnapshot,
+    ...(patch as unknown as Partial<ServerSettings>),
+  };
+  emitServerSettingsOverrideChange();
 }
 
 // ── Key sets for routing patches ─────────────────────────────────────
@@ -202,10 +229,15 @@ function useMergedSettings<T>(
   selector: ((settings: UnifiedSettings) => T) | undefined,
 ): T {
   const clientSettings = useClientSettingsValue();
+  const serverSettingsOverride = useSyncExternalStore(
+    subscribeServerSettingsOverride,
+    getServerSettingsOverrideSnapshot,
+    () => ({}),
+  );
 
   const merged = useMemo<UnifiedSettings>(
-    () => mergeEnvironmentSettings(serverSettings, clientSettings),
-    [clientSettings, serverSettings],
+    () => mergeEnvironmentSettings({ ...serverSettings, ...serverSettingsOverride }, clientSettings),
+    [clientSettings, serverSettings, serverSettingsOverride],
   );
 
   return useMemo(() => (selector ? selector(merged) : (merged as T)), [merged, selector]);
@@ -250,6 +282,7 @@ function useUpdateSettingsTarget(environmentId: EnvironmentId | null) {
       const { serverPatch, clientPatch } = splitPatch(patch);
 
       if (Object.keys(serverPatch).length > 0) {
+        applyServerSettingsOverride(serverPatch);
         if (environmentId) {
           void persistServerSettings({
             environmentId,

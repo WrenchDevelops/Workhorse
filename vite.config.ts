@@ -12,6 +12,7 @@ export default defineConfig({
     environment: "node",
     exclude: [
       "**/.repos/**",
+      "**/third_party/boop-agent-reference/**",
       "**/node_modules/**",
       "**/dist/**",
       "**/dist-electron/**",
@@ -28,6 +29,7 @@ export default defineConfig({
     ignorePatterns: [
       ".reference",
       ".repos/**",
+      "third_party/boop-agent-reference/**",
       ".plans",
       ".alchemy",
       "dist",
@@ -57,6 +59,7 @@ export default defineConfig({
     ignorePatterns: [
       ".repos",
       ".repos/**",
+      "third_party/boop-agent-reference/**",
       "dist",
       "dist-electron",
       "node_modules",

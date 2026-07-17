@@ -169,11 +169,17 @@ const awaitSocket = Effect.fn("TestRpcSessionFactory.awaitSocket")(function* (
 
 const awaitRequest = Effect.fn("TestRpcSessionFactory.awaitRequest")(function* (
   socket: TestWebSocket,
+  tag?: string,
 ) {
   for (let attempt = 0; attempt < 100; attempt += 1) {
-    const request = socket.sent[0];
+    const requestJson =
+      tag === undefined
+        ? socket.sent[0]
+        : socket.sent.find((message) => decodeRpcRequest(decodeJson(message)).tag === tag);
+    const request =
+      requestJson === undefined ? undefined : decodeRpcRequest(decodeJson(requestJson));
     if (request) {
-      return decodeRpcRequest(decodeJson(request));
+      return request;
     }
     yield* Effect.yieldNow;
   }
@@ -183,7 +189,7 @@ const awaitRequest = Effect.fn("TestRpcSessionFactory.awaitRequest")(function* (
 const completeInitialConfig = Effect.fn("TestRpcSessionFactory.completeInitialConfig")(function* (
   socket: TestWebSocket,
 ) {
-  const request = yield* awaitRequest(socket);
+  const request = yield* awaitRequest(socket, WS_METHODS.serverGetConfig);
   expect(request).toMatchObject({
     _tag: "Request",
     tag: WS_METHODS.serverGetConfig,
@@ -216,7 +222,9 @@ describe("RpcSessionFactory", () => {
 
       const config = yield* session.initialConfig;
       expect(config).toEqual(SERVER_CONFIG);
-      expect(socket.sent).toHaveLength(1);
+      expect(
+        socket.sent.map((message) => decodeRpcRequest(decodeJson(message)).tag).sort(),
+      ).toEqual([WS_METHODS.serverGetConfig, WS_METHODS.subscribeServerLifecycle].sort());
 
       socket.close(1012, "service restart");
       const error = yield* Effect.flip(session.closed);
@@ -268,7 +276,8 @@ describe("RpcSessionFactory", () => {
       expect(error).toBeInstanceOf(ConnectionTransientError);
       expect(error).toMatchObject({
         reason: "transport",
-        message: "Test environment could not establish a WebSocket connection.",
+        message:
+          "Test environment could not establish a WebSocket connection to wss://environment.example.test/ws.",
       });
       expect(sockets[0]?.readyState).toBe(TestWebSocket.CLOSED);
     }).pipe(Effect.provide(TestClock.layer())),

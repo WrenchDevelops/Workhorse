@@ -1,7 +1,8 @@
-import { Outlet, createFileRoute, redirect } from "@tanstack/react-router";
+import { Outlet, createFileRoute, redirect, useRouterState } from "@tanstack/react-router";
 import { useAtomValue } from "@effect/atom-react";
 import { useEffect } from "react";
 
+import { resolveCommandCenterMode } from "../commandCenterMode";
 import { isCommandPaletteOpen } from "../commandPaletteContext";
 import { dispatchPreviewAction } from "../components/preview/previewActionBus";
 import { useHandleNewThread } from "../hooks/useHandleNewThread";
@@ -149,10 +150,18 @@ function ChatRouteGlobalShortcuts() {
 }
 
 function ChatRouteLayout() {
+  const mode = useRouterState({
+    select: (state) => resolveCommandCenterMode(state.location.pathname),
+  });
+
   return (
     <>
       <ChatRouteGlobalShortcuts />
-      <Outlet />
+      <main className="command-center-mode-stage" data-command-center-mode={mode}>
+        <div key={mode} className="command-center-mode-panel">
+          <Outlet />
+        </div>
+      </main>
     </>
   );
 }

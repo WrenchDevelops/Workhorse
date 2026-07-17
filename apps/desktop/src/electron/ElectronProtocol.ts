@@ -107,6 +107,7 @@ function withContentSecurityPolicy(response: Response, policy: string): Response
 async function proxyRequest(
   request: Request,
   targetOrigin: URL,
+  backendOrigin: URL,
   contentSecurityPolicy: string,
 ): Promise<Response> {
   const requestUrl = new URL(request.url);
@@ -114,7 +115,21 @@ async function proxyRequest(
     return new Response(null, { status: 404 });
   }
 
-  const targetUrl = new URL(`${requestUrl.pathname}${requestUrl.search}`, targetOrigin);
+  // In desktop dev the renderer is Vite while the API lives on the Node backend.
+  // Route API/static-backend paths to backendOrigin; everything else to Vite/UI.
+  const pathname = requestUrl.pathname;
+  const useBackendOrigin =
+    pathname === "/api" ||
+    pathname.startsWith("/api/") ||
+    pathname === "/.well-known" ||
+    pathname.startsWith("/.well-known/") ||
+    pathname === "/attachments" ||
+    pathname.startsWith("/attachments/") ||
+    pathname === "/rpc" ||
+    pathname.startsWith("/rpc/");
+  const proxyOrigin = useBackendOrigin ? backendOrigin : targetOrigin;
+
+  const targetUrl = new URL(`${pathname}${requestUrl.search}`, proxyOrigin);
   const headers = new Headers(request.headers);
   const headersToRemove: string[] = [];
   for (const name of headers.keys()) {
@@ -182,7 +197,12 @@ export const make = Effect.gen(function* () {
         Effect.try({
           try: () => {
             Electron.protocol.handle(input.scheme, (request) =>
-              proxyRequest(request, input.targetOrigin, contentSecurityPolicy),
+              proxyRequest(
+                request,
+                input.targetOrigin,
+                input.backendOrigin,
+                contentSecurityPolicy,
+              ),
             );
           },
           catch: (cause) => new ElectronProtocolRegistrationError({ scheme: input.scheme, cause }),

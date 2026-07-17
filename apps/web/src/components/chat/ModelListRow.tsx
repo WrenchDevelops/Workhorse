@@ -48,17 +48,19 @@ export const ModelListRow = memo(function ModelListRow(props: {
       index={props.index}
       value={`${props.instanceId}:${props.model.slug}`}
       disabled={Boolean(props.disabledReason)}
-      contentClassName="flex w-full items-center gap-3"
+      contentClassName="flex w-full items-center gap-2.5"
       className={cn(
-        "group relative w-full !min-w-0 max-w-full cursor-pointer rounded-md px-2 py-2.5 transition-[background-color,box-shadow,color]",
-        "data-highlighted:bg-muted/56 data-selected:bg-transparent data-selected:text-foreground data-selected:ring-0",
+        "group relative w-full !min-w-0 max-w-full cursor-pointer rounded-lg px-2.5 py-2 transition-[background-color,box-shadow,color] duration-100",
+        "data-highlighted:bg-muted/70 data-highlighted:shadow-[inset_0_0_0_1px_color-mix(in_oklab,var(--border)_55%,transparent)]",
+        "data-selected:bg-transparent data-selected:text-foreground data-selected:ring-0",
+        props.isSelected && "bg-primary/6 data-highlighted:bg-primary/10",
         props.disabledReason &&
-          "data-disabled:pointer-events-auto data-disabled:cursor-not-allowed data-disabled:hover:bg-transparent",
+          "data-disabled:pointer-events-auto data-disabled:cursor-not-allowed data-disabled:opacity-55 data-disabled:hover:bg-transparent",
       )}
     >
       <div className="min-w-0 flex-1 text-left">
         <div className="flex min-w-0 items-center gap-2">
-          <div className="min-w-0 truncate text-xs font-medium leading-snug">
+          <div className="min-w-0 truncate text-[13px] font-medium leading-snug tracking-tight text-foreground/95">
             {props.useTriggerLabel
               ? getTriggerDisplayModelLabel(props.model)
               : getDisplayModelName(
@@ -66,10 +68,12 @@ export const ModelListRow = memo(function ModelListRow(props: {
                   props.preferShortName ? { preferShortName: true } : undefined,
                 )}
           </div>
-          {props.isSelected ? <CheckIcon className="size-3.5 shrink-0 text-blue-400" /> : null}
+          {props.isSelected ? (
+            <CheckIcon className="size-3.5 shrink-0 text-sky-400 dark:text-sky-300" aria-hidden />
+          ) : null}
           {props.showNewBadge ? (
             <span
-              className="shrink-0 rounded border border-amber-500/35 bg-amber-500/15 px-0.5 py-px text-[10px] font-bold uppercase leading-none tracking-wide text-amber-800 dark:border-amber-400/30 dark:bg-amber-400/12 dark:text-amber-200"
+              className="shrink-0 rounded-md border border-amber-500/30 bg-amber-500/12 px-1 py-px text-[9px] font-semibold uppercase leading-none tracking-wider text-amber-800 dark:border-amber-400/25 dark:bg-amber-400/10 dark:text-amber-200"
               aria-label="New model"
             >
               New
@@ -77,18 +81,22 @@ export const ModelListRow = memo(function ModelListRow(props: {
           ) : null}
         </div>
         {props.showProvider && (
-          <div className="mt-1 flex items-center gap-1.5">
-            {ProviderIcon ? <ProviderIcon className="size-3 shrink-0" /> : null}
-            <span className="truncate text-xs font-normal leading-snug text-muted-foreground/70">
+          <div className="mt-0.5 flex items-center gap-1.5">
+            {ProviderIcon ? (
+              <ProviderIcon className="size-3 shrink-0 opacity-70" aria-hidden />
+            ) : null}
+            <span className="truncate text-[11px] font-normal leading-snug text-muted-foreground/65">
               {providerLabel}
             </span>
           </div>
         )}
       </div>
 
-      <div className="flex shrink-0 items-center gap-1.5">
+      <div className="flex shrink-0 items-center gap-1">
         {props.jumpLabel ? (
-          <Kbd className="h-4 min-w-0 rounded-sm px-1.5 text-[10px]">{props.jumpLabel}</Kbd>
+          <Kbd className="h-5 min-w-0 rounded-md border-border/50 bg-muted/50 px-1.5 font-mono text-[10px] text-muted-foreground/80">
+            {props.jumpLabel}
+          </Kbd>
         ) : null}
         <Tooltip>
           <TooltipTrigger
@@ -97,8 +105,8 @@ export const ModelListRow = memo(function ModelListRow(props: {
                 size="icon-xs"
                 variant="ghost"
                 className={cn(
-                  "-mr-1 shrink-0 text-muted-foreground/70 opacity-64 transition-[color,opacity] hover:text-foreground hover:opacity-100 group-hover:opacity-100",
-                  props.isFavorite && "text-foreground opacity-100",
+                  "size-7 shrink-0 cursor-pointer text-muted-foreground/55 opacity-0 transition-[color,opacity,background-color] hover:bg-transparent hover:text-foreground group-hover:opacity-100 group-focus-within:opacity-100 data-highlighted:opacity-100",
+                  props.isFavorite && "text-amber-400 opacity-100 hover:text-amber-300",
                 )}
                 onClick={(event) => {
                   event.stopPropagation();
@@ -111,10 +119,7 @@ export const ModelListRow = memo(function ModelListRow(props: {
                 aria-label={props.isFavorite ? "Remove from favorites" : "Add to favorites"}
               >
                 <StarIcon
-                  className={cn(
-                    "size-3.5 sm:size-3",
-                    props.isFavorite && "fill-current text-yellow-500",
-                  )}
+                  className={cn("size-3.5", props.isFavorite && "fill-current text-amber-400")}
                 />
               </Button>
             }

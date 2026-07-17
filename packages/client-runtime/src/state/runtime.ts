@@ -9,7 +9,9 @@ import * as SubscriptionRef from "effect/SubscriptionRef";
 import { AsyncResult, Atom, AtomRegistry } from "effect/unstable/reactivity";
 
 import { EnvironmentNotRegisteredError, EnvironmentRegistry } from "../connection/registry.ts";
+import type { SupervisorConnectionState } from "../connection/model.ts";
 import {
+  EnvironmentRpcUnavailableError,
   type EnvironmentRpcInput,
   type EnvironmentRpcStreamFailure,
   type EnvironmentRpcStreamValue,
@@ -407,6 +409,32 @@ function parseEnvironmentRpcKey<Input>(key: string): {
   };
 }
 
+export function shouldWaitForEnvironmentQueryConnection(
+  state: SupervisorConnectionState | null,
+): boolean {
+  return state === null || state.phase === "connecting";
+}
+
+export function unavailableEnvironmentQueryError(input: {
+  readonly environmentId: EnvironmentIdType;
+  readonly label: string;
+  readonly state: SupervisorConnectionState | null;
+}): EnvironmentRpcUnavailableError {
+  const phase = input.state?.phase ?? "available";
+  const lastFailure = input.state?.lastFailure ?? null;
+  const failureDetail =
+    lastFailure === null ? "" : ` Last failure (${lastFailure.reason}): ${lastFailure.detail}`;
+  return new EnvironmentRpcUnavailableError({
+    environmentId: input.environmentId,
+    message: `${input.label} is not connected (phase: ${phase}).${failureDetail}`,
+  });
+}
+
+interface EnvironmentQueryConnectionSnapshot {
+  readonly state: SupervisorConnectionState;
+  readonly label: string;
+}
+
 export function runInEnvironment<A, E, R>(
   environmentId: EnvironmentIdType,
   effect: Effect.Effect<A, E, R>,
@@ -451,19 +479,24 @@ function createEnvironmentQueryAtomFamily<R, ER, Input, A, E>(
   readonly environmentId: EnvironmentIdType;
   readonly input: Input;
 }) => Atom.Atom<AsyncResult.AsyncResult<A, E | ER | Error>> {
-  const rpcGenerationAtom = Atom.family((environmentId: EnvironmentIdType) =>
+  const rpcConnectionStateAtom = Atom.family((environmentId: EnvironmentIdType) =>
     runtime.atom(
       followStreamInEnvironment(
         environmentId,
         Stream.unwrap(
           EnvironmentSupervisor.pipe(
             Effect.map((supervisor) =>
-              SubscriptionRef.changes(supervisor.state).pipe(
-                Stream.filterMap((state) =>
-                  state.phase === "connected" ? Result.succeed(state.generation) : Result.failVoid,
+              Stream.concat(
+                Stream.fromEffect(SubscriptionRef.get(supervisor.state)),
+                SubscriptionRef.changes(supervisor.state),
+              ).pipe(
+                Stream.map<SupervisorConnectionState, EnvironmentQueryConnectionSnapshot>(
+                  (state) => ({
+                    state,
+                    label: supervisor.target.label,
+                  }),
                 ),
                 Stream.changes,
-                Stream.map<number, number | null>((generation) => generation),
               ),
             ),
           ),
@@ -477,13 +510,31 @@ function createEnvironmentQueryAtomFamily<R, ER, Input, A, E>(
     const idleTtlMs = options.idleTtlMs ?? 5 * 60_000;
     const queryAtom = runtime
       .atom((get) => {
-        const generation = Option.getOrNull(
-          AsyncResult.value(get(rpcGenerationAtom(target.environmentId))),
+        const connectionState = Option.getOrNull(
+          AsyncResult.value(get(rpcConnectionStateAtom(target.environmentId))),
         );
-        if (generation === null) {
-          return Effect.never;
-        }
-        return runInEnvironment(target.environmentId, options.execute(target.input));
+        const supervisorState = connectionState?.state ?? null;
+        return Effect.suspend(
+          (): Effect.Effect<
+            A,
+            E | EnvironmentNotRegisteredError | EnvironmentRpcUnavailableError,
+            EnvironmentRegistry | Exclude<EnvironmentSupervisor | R, EnvironmentSupervisor>
+          > => {
+            if (shouldWaitForEnvironmentQueryConnection(supervisorState)) {
+              return Effect.never;
+            }
+            if (supervisorState === null || supervisorState.phase !== "connected") {
+              return Effect.fail(
+                unavailableEnvironmentQueryError({
+                  environmentId: target.environmentId,
+                  label: connectionState?.label ?? target.environmentId,
+                  state: supervisorState,
+                }),
+              );
+            }
+            return runInEnvironment(target.environmentId, options.execute(target.input));
+          },
+        );
       })
       .pipe(
         Atom.swr({

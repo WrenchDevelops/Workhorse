@@ -15,11 +15,27 @@ import { Route as ChatRouteImport } from './routes/_chat'
 import { Route as ChatIndexRouteImport } from './routes/_chat.index'
 import { Route as SettingsSourceControlRouteImport } from './routes/settings.source-control'
 import { Route as SettingsProvidersRouteImport } from './routes/settings.providers'
+import { Route as SettingsPermissionsRouteImport } from './routes/settings.permissions'
+import { Route as SettingsNotificationsRouteImport } from './routes/settings.notifications'
+import { Route as SettingsMemoryRouteImport } from './routes/settings.memory'
 import { Route as SettingsKeybindingsRouteImport } from './routes/settings.keybindings'
+import { Route as SettingsIntegrationsRouteImport } from './routes/settings.integrations'
 import { Route as SettingsGeneralRouteImport } from './routes/settings.general'
+import { Route as SettingsFinanceRouteImport } from './routes/settings.finance'
 import { Route as SettingsDiagnosticsRouteImport } from './routes/settings.diagnostics'
 import { Route as SettingsConnectionsRouteImport } from './routes/settings.connections'
+import { Route as SettingsAutomationsRouteImport } from './routes/settings.automations'
 import { Route as SettingsArchivedRouteImport } from './routes/settings.archived'
+import { Route as SettingsAdvancedRouteImport } from './routes/settings.advanced'
+import { Route as SettingsAccountRouteImport } from './routes/settings.account'
+import { Route as ChatWorkRouteImport } from './routes/_chat.work'
+import { Route as ChatCodeRouteImport } from './routes/_chat.code'
+import { Route as ChatWorkTasksRouteImport } from './routes/_chat.work.tasks'
+import { Route as ChatWorkFinanceRouteImport } from './routes/_chat.work.finance'
+import { Route as ChatWorkAutomationsRouteImport } from './routes/_chat.work.automations'
+import { Route as ChatWorkArchiveRouteImport } from './routes/_chat.work.archive'
+import { Route as ChatWorkApprovalsRouteImport } from './routes/_chat.work.approvals'
+import { Route as ChatWorkAgentsRouteImport } from './routes/_chat.work.agents'
 import { Route as ChatDraftDraftIdRouteImport } from './routes/_chat.draft.$draftId'
 import { Route as ChatEnvironmentIdThreadIdRouteImport } from './routes/_chat.$environmentId.$threadId'
 
@@ -52,14 +68,39 @@ const SettingsProvidersRoute = SettingsProvidersRouteImport.update({
   path: '/providers',
   getParentRoute: () => SettingsRoute,
 } as any)
+const SettingsPermissionsRoute = SettingsPermissionsRouteImport.update({
+  id: '/permissions',
+  path: '/permissions',
+  getParentRoute: () => SettingsRoute,
+} as any)
+const SettingsNotificationsRoute = SettingsNotificationsRouteImport.update({
+  id: '/notifications',
+  path: '/notifications',
+  getParentRoute: () => SettingsRoute,
+} as any)
+const SettingsMemoryRoute = SettingsMemoryRouteImport.update({
+  id: '/memory',
+  path: '/memory',
+  getParentRoute: () => SettingsRoute,
+} as any)
 const SettingsKeybindingsRoute = SettingsKeybindingsRouteImport.update({
   id: '/keybindings',
   path: '/keybindings',
   getParentRoute: () => SettingsRoute,
 } as any)
+const SettingsIntegrationsRoute = SettingsIntegrationsRouteImport.update({
+  id: '/integrations',
+  path: '/integrations',
+  getParentRoute: () => SettingsRoute,
+} as any)
 const SettingsGeneralRoute = SettingsGeneralRouteImport.update({
   id: '/general',
   path: '/general',
+  getParentRoute: () => SettingsRoute,
+} as any)
+const SettingsFinanceRoute = SettingsFinanceRouteImport.update({
+  id: '/finance',
+  path: '/finance',
   getParentRoute: () => SettingsRoute,
 } as any)
 const SettingsDiagnosticsRoute = SettingsDiagnosticsRouteImport.update({
@@ -72,10 +113,65 @@ const SettingsConnectionsRoute = SettingsConnectionsRouteImport.update({
   path: '/connections',
   getParentRoute: () => SettingsRoute,
 } as any)
+const SettingsAutomationsRoute = SettingsAutomationsRouteImport.update({
+  id: '/automations',
+  path: '/automations',
+  getParentRoute: () => SettingsRoute,
+} as any)
 const SettingsArchivedRoute = SettingsArchivedRouteImport.update({
   id: '/archived',
   path: '/archived',
   getParentRoute: () => SettingsRoute,
+} as any)
+const SettingsAdvancedRoute = SettingsAdvancedRouteImport.update({
+  id: '/advanced',
+  path: '/advanced',
+  getParentRoute: () => SettingsRoute,
+} as any)
+const SettingsAccountRoute = SettingsAccountRouteImport.update({
+  id: '/account',
+  path: '/account',
+  getParentRoute: () => SettingsRoute,
+} as any)
+const ChatWorkRoute = ChatWorkRouteImport.update({
+  id: '/work',
+  path: '/work',
+  getParentRoute: () => ChatRoute,
+} as any)
+const ChatCodeRoute = ChatCodeRouteImport.update({
+  id: '/code',
+  path: '/code',
+  getParentRoute: () => ChatRoute,
+} as any)
+const ChatWorkTasksRoute = ChatWorkTasksRouteImport.update({
+  id: '/tasks',
+  path: '/tasks',
+  getParentRoute: () => ChatWorkRoute,
+} as any)
+const ChatWorkFinanceRoute = ChatWorkFinanceRouteImport.update({
+  id: '/finance',
+  path: '/finance',
+  getParentRoute: () => ChatWorkRoute,
+} as any)
+const ChatWorkAutomationsRoute = ChatWorkAutomationsRouteImport.update({
+  id: '/automations',
+  path: '/automations',
+  getParentRoute: () => ChatWorkRoute,
+} as any)
+const ChatWorkArchiveRoute = ChatWorkArchiveRouteImport.update({
+  id: '/archive',
+  path: '/archive',
+  getParentRoute: () => ChatWorkRoute,
+} as any)
+const ChatWorkApprovalsRoute = ChatWorkApprovalsRouteImport.update({
+  id: '/approvals',
+  path: '/approvals',
+  getParentRoute: () => ChatWorkRoute,
+} as any)
+const ChatWorkAgentsRoute = ChatWorkAgentsRouteImport.update({
+  id: '/agents',
+  path: '/agents',
+  getParentRoute: () => ChatWorkRoute,
 } as any)
 const ChatDraftDraftIdRoute = ChatDraftDraftIdRouteImport.update({
   id: '/draft/$draftId',
@@ -93,45 +189,93 @@ export interface FileRoutesByFullPath {
   '/': typeof ChatIndexRoute
   '/pair': typeof PairRoute
   '/settings': typeof SettingsRouteWithChildren
+  '/code': typeof ChatCodeRoute
+  '/work': typeof ChatWorkRouteWithChildren
+  '/settings/account': typeof SettingsAccountRoute
+  '/settings/advanced': typeof SettingsAdvancedRoute
   '/settings/archived': typeof SettingsArchivedRoute
+  '/settings/automations': typeof SettingsAutomationsRoute
   '/settings/connections': typeof SettingsConnectionsRoute
   '/settings/diagnostics': typeof SettingsDiagnosticsRoute
+  '/settings/finance': typeof SettingsFinanceRoute
   '/settings/general': typeof SettingsGeneralRoute
+  '/settings/integrations': typeof SettingsIntegrationsRoute
   '/settings/keybindings': typeof SettingsKeybindingsRoute
+  '/settings/memory': typeof SettingsMemoryRoute
+  '/settings/notifications': typeof SettingsNotificationsRoute
+  '/settings/permissions': typeof SettingsPermissionsRoute
   '/settings/providers': typeof SettingsProvidersRoute
   '/settings/source-control': typeof SettingsSourceControlRoute
   '/$environmentId/$threadId': typeof ChatEnvironmentIdThreadIdRoute
   '/draft/$draftId': typeof ChatDraftDraftIdRoute
+  '/work/agents': typeof ChatWorkAgentsRoute
+  '/work/approvals': typeof ChatWorkApprovalsRoute
+  '/work/archive': typeof ChatWorkArchiveRoute
+  '/work/automations': typeof ChatWorkAutomationsRoute
+  '/work/finance': typeof ChatWorkFinanceRoute
+  '/work/tasks': typeof ChatWorkTasksRoute
 }
 export interface FileRoutesByTo {
   '/pair': typeof PairRoute
   '/settings': typeof SettingsRouteWithChildren
+  '/code': typeof ChatCodeRoute
+  '/work': typeof ChatWorkRouteWithChildren
+  '/settings/account': typeof SettingsAccountRoute
+  '/settings/advanced': typeof SettingsAdvancedRoute
   '/settings/archived': typeof SettingsArchivedRoute
+  '/settings/automations': typeof SettingsAutomationsRoute
   '/settings/connections': typeof SettingsConnectionsRoute
   '/settings/diagnostics': typeof SettingsDiagnosticsRoute
+  '/settings/finance': typeof SettingsFinanceRoute
   '/settings/general': typeof SettingsGeneralRoute
+  '/settings/integrations': typeof SettingsIntegrationsRoute
   '/settings/keybindings': typeof SettingsKeybindingsRoute
+  '/settings/memory': typeof SettingsMemoryRoute
+  '/settings/notifications': typeof SettingsNotificationsRoute
+  '/settings/permissions': typeof SettingsPermissionsRoute
   '/settings/providers': typeof SettingsProvidersRoute
   '/settings/source-control': typeof SettingsSourceControlRoute
   '/': typeof ChatIndexRoute
   '/$environmentId/$threadId': typeof ChatEnvironmentIdThreadIdRoute
   '/draft/$draftId': typeof ChatDraftDraftIdRoute
+  '/work/agents': typeof ChatWorkAgentsRoute
+  '/work/approvals': typeof ChatWorkApprovalsRoute
+  '/work/archive': typeof ChatWorkArchiveRoute
+  '/work/automations': typeof ChatWorkAutomationsRoute
+  '/work/finance': typeof ChatWorkFinanceRoute
+  '/work/tasks': typeof ChatWorkTasksRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
   '/_chat': typeof ChatRouteWithChildren
   '/pair': typeof PairRoute
   '/settings': typeof SettingsRouteWithChildren
+  '/_chat/code': typeof ChatCodeRoute
+  '/_chat/work': typeof ChatWorkRouteWithChildren
+  '/settings/account': typeof SettingsAccountRoute
+  '/settings/advanced': typeof SettingsAdvancedRoute
   '/settings/archived': typeof SettingsArchivedRoute
+  '/settings/automations': typeof SettingsAutomationsRoute
   '/settings/connections': typeof SettingsConnectionsRoute
   '/settings/diagnostics': typeof SettingsDiagnosticsRoute
+  '/settings/finance': typeof SettingsFinanceRoute
   '/settings/general': typeof SettingsGeneralRoute
+  '/settings/integrations': typeof SettingsIntegrationsRoute
   '/settings/keybindings': typeof SettingsKeybindingsRoute
+  '/settings/memory': typeof SettingsMemoryRoute
+  '/settings/notifications': typeof SettingsNotificationsRoute
+  '/settings/permissions': typeof SettingsPermissionsRoute
   '/settings/providers': typeof SettingsProvidersRoute
   '/settings/source-control': typeof SettingsSourceControlRoute
   '/_chat/': typeof ChatIndexRoute
   '/_chat/$environmentId/$threadId': typeof ChatEnvironmentIdThreadIdRoute
   '/_chat/draft/$draftId': typeof ChatDraftDraftIdRoute
+  '/_chat/work/agents': typeof ChatWorkAgentsRoute
+  '/_chat/work/approvals': typeof ChatWorkApprovalsRoute
+  '/_chat/work/archive': typeof ChatWorkArchiveRoute
+  '/_chat/work/automations': typeof ChatWorkAutomationsRoute
+  '/_chat/work/finance': typeof ChatWorkFinanceRoute
+  '/_chat/work/tasks': typeof ChatWorkTasksRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
@@ -139,44 +283,92 @@ export interface FileRouteTypes {
     | '/'
     | '/pair'
     | '/settings'
+    | '/code'
+    | '/work'
+    | '/settings/account'
+    | '/settings/advanced'
     | '/settings/archived'
+    | '/settings/automations'
     | '/settings/connections'
     | '/settings/diagnostics'
+    | '/settings/finance'
     | '/settings/general'
+    | '/settings/integrations'
     | '/settings/keybindings'
+    | '/settings/memory'
+    | '/settings/notifications'
+    | '/settings/permissions'
     | '/settings/providers'
     | '/settings/source-control'
     | '/$environmentId/$threadId'
     | '/draft/$draftId'
+    | '/work/agents'
+    | '/work/approvals'
+    | '/work/archive'
+    | '/work/automations'
+    | '/work/finance'
+    | '/work/tasks'
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/pair'
     | '/settings'
+    | '/code'
+    | '/work'
+    | '/settings/account'
+    | '/settings/advanced'
     | '/settings/archived'
+    | '/settings/automations'
     | '/settings/connections'
     | '/settings/diagnostics'
+    | '/settings/finance'
     | '/settings/general'
+    | '/settings/integrations'
     | '/settings/keybindings'
+    | '/settings/memory'
+    | '/settings/notifications'
+    | '/settings/permissions'
     | '/settings/providers'
     | '/settings/source-control'
     | '/'
     | '/$environmentId/$threadId'
     | '/draft/$draftId'
+    | '/work/agents'
+    | '/work/approvals'
+    | '/work/archive'
+    | '/work/automations'
+    | '/work/finance'
+    | '/work/tasks'
   id:
     | '__root__'
     | '/_chat'
     | '/pair'
     | '/settings'
+    | '/_chat/code'
+    | '/_chat/work'
+    | '/settings/account'
+    | '/settings/advanced'
     | '/settings/archived'
+    | '/settings/automations'
     | '/settings/connections'
     | '/settings/diagnostics'
+    | '/settings/finance'
     | '/settings/general'
+    | '/settings/integrations'
     | '/settings/keybindings'
+    | '/settings/memory'
+    | '/settings/notifications'
+    | '/settings/permissions'
     | '/settings/providers'
     | '/settings/source-control'
     | '/_chat/'
     | '/_chat/$environmentId/$threadId'
     | '/_chat/draft/$draftId'
+    | '/_chat/work/agents'
+    | '/_chat/work/approvals'
+    | '/_chat/work/archive'
+    | '/_chat/work/automations'
+    | '/_chat/work/finance'
+    | '/_chat/work/tasks'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
@@ -229,6 +421,27 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof SettingsProvidersRouteImport
       parentRoute: typeof SettingsRoute
     }
+    '/settings/permissions': {
+      id: '/settings/permissions'
+      path: '/permissions'
+      fullPath: '/settings/permissions'
+      preLoaderRoute: typeof SettingsPermissionsRouteImport
+      parentRoute: typeof SettingsRoute
+    }
+    '/settings/notifications': {
+      id: '/settings/notifications'
+      path: '/notifications'
+      fullPath: '/settings/notifications'
+      preLoaderRoute: typeof SettingsNotificationsRouteImport
+      parentRoute: typeof SettingsRoute
+    }
+    '/settings/memory': {
+      id: '/settings/memory'
+      path: '/memory'
+      fullPath: '/settings/memory'
+      preLoaderRoute: typeof SettingsMemoryRouteImport
+      parentRoute: typeof SettingsRoute
+    }
     '/settings/keybindings': {
       id: '/settings/keybindings'
       path: '/keybindings'
@@ -236,11 +449,25 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof SettingsKeybindingsRouteImport
       parentRoute: typeof SettingsRoute
     }
+    '/settings/integrations': {
+      id: '/settings/integrations'
+      path: '/integrations'
+      fullPath: '/settings/integrations'
+      preLoaderRoute: typeof SettingsIntegrationsRouteImport
+      parentRoute: typeof SettingsRoute
+    }
     '/settings/general': {
       id: '/settings/general'
       path: '/general'
       fullPath: '/settings/general'
       preLoaderRoute: typeof SettingsGeneralRouteImport
+      parentRoute: typeof SettingsRoute
+    }
+    '/settings/finance': {
+      id: '/settings/finance'
+      path: '/finance'
+      fullPath: '/settings/finance'
+      preLoaderRoute: typeof SettingsFinanceRouteImport
       parentRoute: typeof SettingsRoute
     }
     '/settings/diagnostics': {
@@ -257,12 +484,89 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof SettingsConnectionsRouteImport
       parentRoute: typeof SettingsRoute
     }
+    '/settings/automations': {
+      id: '/settings/automations'
+      path: '/automations'
+      fullPath: '/settings/automations'
+      preLoaderRoute: typeof SettingsAutomationsRouteImport
+      parentRoute: typeof SettingsRoute
+    }
     '/settings/archived': {
       id: '/settings/archived'
       path: '/archived'
       fullPath: '/settings/archived'
       preLoaderRoute: typeof SettingsArchivedRouteImport
       parentRoute: typeof SettingsRoute
+    }
+    '/settings/advanced': {
+      id: '/settings/advanced'
+      path: '/advanced'
+      fullPath: '/settings/advanced'
+      preLoaderRoute: typeof SettingsAdvancedRouteImport
+      parentRoute: typeof SettingsRoute
+    }
+    '/settings/account': {
+      id: '/settings/account'
+      path: '/account'
+      fullPath: '/settings/account'
+      preLoaderRoute: typeof SettingsAccountRouteImport
+      parentRoute: typeof SettingsRoute
+    }
+    '/_chat/work': {
+      id: '/_chat/work'
+      path: '/work'
+      fullPath: '/work'
+      preLoaderRoute: typeof ChatWorkRouteImport
+      parentRoute: typeof ChatRoute
+    }
+    '/_chat/code': {
+      id: '/_chat/code'
+      path: '/code'
+      fullPath: '/code'
+      preLoaderRoute: typeof ChatCodeRouteImport
+      parentRoute: typeof ChatRoute
+    }
+    '/_chat/work/tasks': {
+      id: '/_chat/work/tasks'
+      path: '/tasks'
+      fullPath: '/work/tasks'
+      preLoaderRoute: typeof ChatWorkTasksRouteImport
+      parentRoute: typeof ChatWorkRoute
+    }
+    '/_chat/work/finance': {
+      id: '/_chat/work/finance'
+      path: '/finance'
+      fullPath: '/work/finance'
+      preLoaderRoute: typeof ChatWorkFinanceRouteImport
+      parentRoute: typeof ChatWorkRoute
+    }
+    '/_chat/work/automations': {
+      id: '/_chat/work/automations'
+      path: '/automations'
+      fullPath: '/work/automations'
+      preLoaderRoute: typeof ChatWorkAutomationsRouteImport
+      parentRoute: typeof ChatWorkRoute
+    }
+    '/_chat/work/archive': {
+      id: '/_chat/work/archive'
+      path: '/archive'
+      fullPath: '/work/archive'
+      preLoaderRoute: typeof ChatWorkArchiveRouteImport
+      parentRoute: typeof ChatWorkRoute
+    }
+    '/_chat/work/approvals': {
+      id: '/_chat/work/approvals'
+      path: '/approvals'
+      fullPath: '/work/approvals'
+      preLoaderRoute: typeof ChatWorkApprovalsRouteImport
+      parentRoute: typeof ChatWorkRoute
+    }
+    '/_chat/work/agents': {
+      id: '/_chat/work/agents'
+      path: '/agents'
+      fullPath: '/work/agents'
+      preLoaderRoute: typeof ChatWorkAgentsRouteImport
+      parentRoute: typeof ChatWorkRoute
     }
     '/_chat/draft/$draftId': {
       id: '/_chat/draft/$draftId'
@@ -281,13 +585,39 @@ declare module '@tanstack/react-router' {
   }
 }
 
+interface ChatWorkRouteChildren {
+  ChatWorkAgentsRoute: typeof ChatWorkAgentsRoute
+  ChatWorkApprovalsRoute: typeof ChatWorkApprovalsRoute
+  ChatWorkArchiveRoute: typeof ChatWorkArchiveRoute
+  ChatWorkAutomationsRoute: typeof ChatWorkAutomationsRoute
+  ChatWorkFinanceRoute: typeof ChatWorkFinanceRoute
+  ChatWorkTasksRoute: typeof ChatWorkTasksRoute
+}
+
+const ChatWorkRouteChildren: ChatWorkRouteChildren = {
+  ChatWorkAgentsRoute: ChatWorkAgentsRoute,
+  ChatWorkApprovalsRoute: ChatWorkApprovalsRoute,
+  ChatWorkArchiveRoute: ChatWorkArchiveRoute,
+  ChatWorkAutomationsRoute: ChatWorkAutomationsRoute,
+  ChatWorkFinanceRoute: ChatWorkFinanceRoute,
+  ChatWorkTasksRoute: ChatWorkTasksRoute,
+}
+
+const ChatWorkRouteWithChildren = ChatWorkRoute._addFileChildren(
+  ChatWorkRouteChildren,
+)
+
 interface ChatRouteChildren {
+  ChatCodeRoute: typeof ChatCodeRoute
+  ChatWorkRoute: typeof ChatWorkRouteWithChildren
   ChatIndexRoute: typeof ChatIndexRoute
   ChatEnvironmentIdThreadIdRoute: typeof ChatEnvironmentIdThreadIdRoute
   ChatDraftDraftIdRoute: typeof ChatDraftDraftIdRoute
 }
 
 const ChatRouteChildren: ChatRouteChildren = {
+  ChatCodeRoute: ChatCodeRoute,
+  ChatWorkRoute: ChatWorkRouteWithChildren,
   ChatIndexRoute: ChatIndexRoute,
   ChatEnvironmentIdThreadIdRoute: ChatEnvironmentIdThreadIdRoute,
   ChatDraftDraftIdRoute: ChatDraftDraftIdRoute,
@@ -296,21 +626,37 @@ const ChatRouteChildren: ChatRouteChildren = {
 const ChatRouteWithChildren = ChatRoute._addFileChildren(ChatRouteChildren)
 
 interface SettingsRouteChildren {
+  SettingsAccountRoute: typeof SettingsAccountRoute
+  SettingsAdvancedRoute: typeof SettingsAdvancedRoute
   SettingsArchivedRoute: typeof SettingsArchivedRoute
+  SettingsAutomationsRoute: typeof SettingsAutomationsRoute
   SettingsConnectionsRoute: typeof SettingsConnectionsRoute
   SettingsDiagnosticsRoute: typeof SettingsDiagnosticsRoute
+  SettingsFinanceRoute: typeof SettingsFinanceRoute
   SettingsGeneralRoute: typeof SettingsGeneralRoute
+  SettingsIntegrationsRoute: typeof SettingsIntegrationsRoute
   SettingsKeybindingsRoute: typeof SettingsKeybindingsRoute
+  SettingsMemoryRoute: typeof SettingsMemoryRoute
+  SettingsNotificationsRoute: typeof SettingsNotificationsRoute
+  SettingsPermissionsRoute: typeof SettingsPermissionsRoute
   SettingsProvidersRoute: typeof SettingsProvidersRoute
   SettingsSourceControlRoute: typeof SettingsSourceControlRoute
 }
 
 const SettingsRouteChildren: SettingsRouteChildren = {
+  SettingsAccountRoute: SettingsAccountRoute,
+  SettingsAdvancedRoute: SettingsAdvancedRoute,
   SettingsArchivedRoute: SettingsArchivedRoute,
+  SettingsAutomationsRoute: SettingsAutomationsRoute,
   SettingsConnectionsRoute: SettingsConnectionsRoute,
   SettingsDiagnosticsRoute: SettingsDiagnosticsRoute,
+  SettingsFinanceRoute: SettingsFinanceRoute,
   SettingsGeneralRoute: SettingsGeneralRoute,
+  SettingsIntegrationsRoute: SettingsIntegrationsRoute,
   SettingsKeybindingsRoute: SettingsKeybindingsRoute,
+  SettingsMemoryRoute: SettingsMemoryRoute,
+  SettingsNotificationsRoute: SettingsNotificationsRoute,
+  SettingsPermissionsRoute: SettingsPermissionsRoute,
   SettingsProvidersRoute: SettingsProvidersRoute,
   SettingsSourceControlRoute: SettingsSourceControlRoute,
 }

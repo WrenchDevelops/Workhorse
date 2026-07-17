@@ -1795,7 +1795,7 @@ const makeWsRpcLayer = (
               const liveUpdates = Stream.merge(
                 keybindingsUpdates,
                 Stream.merge(providerStatuses, settingsUpdates),
-              );
+              ).pipe(Stream.concat(Stream.never));
 
               return Stream.concat(
                 Stream.make({
@@ -1818,6 +1818,7 @@ const makeWsRpcLayer = (
               );
               const liveEvents = lifecycleEvents.stream.pipe(
                 Stream.filter((event) => event.sequence > snapshot.sequence),
+                Stream.concat(Stream.never),
               );
               return Stream.concat(Stream.fromIterable(snapshotEvents), liveEvents);
             }),
@@ -1908,11 +1909,8 @@ export const websocketRpcRouteLayer = Layer.unwrap(
             ),
           ),
         );
-        return yield* Effect.acquireUseRelease(
-          sessions.markConnected(session.sessionId),
-          () => rpcWebSocketHttpEffect,
-          () => sessions.markDisconnected(session.sessionId),
-        );
+        yield* sessions.markConnected(session.sessionId);
+        return yield* rpcWebSocketHttpEffect;
       }).pipe(
         Effect.catchTags({
           EnvironmentAuthInvalidError: HttpServerRespondable.toResponse,

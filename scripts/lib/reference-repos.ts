@@ -6,6 +6,8 @@ export interface ReferenceRepo {
   readonly versionSourcePath: string;
   readonly packageVersionPath: ReadonlyArray<string>;
   readonly versionTagPrefix: string;
+  /** When true, sync always uses `latestRef` (no package version pin). */
+  readonly branchOnly?: boolean;
 }
 
 export const referenceRepos: ReadonlyArray<ReferenceRepo> = [
@@ -26,5 +28,15 @@ export const referenceRepos: ReadonlyArray<ReferenceRepo> = [
     versionSourcePath: "infra/relay/package.json",
     packageVersionPath: ["dependencies", "alchemy"],
     versionTagPrefix: "v",
+  },
+  {
+    id: "openwhispr",
+    prefix: ".repos/openwhispr",
+    repository: "https://github.com/OpenWhispr/openwhispr.git",
+    latestRef: "main",
+    versionSourcePath: "package.json",
+    packageVersionPath: ["version"],
+    versionTagPrefix: "v",
+    branchOnly: true,
   },
 ];

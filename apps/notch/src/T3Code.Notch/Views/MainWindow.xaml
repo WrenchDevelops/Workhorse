@@ -1,0 +1,115 @@
+<Window x:Class="T3Code.Notch.Views.MainWindow"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:vm="using:T3Code.Notch.ViewModels"
+    Title="Agent Notch for T3 Code">
+    <Grid x:Name="Root" Background="Transparent" KeyDown="OnKeyDown">
+        <Border x:Name="Island"
+                Background="{StaticResource IslandBrush}"
+                BorderThickness="0"
+                CornerRadius="0,0,22,22"
+                PointerEntered="OnPointerEntered"
+                PointerExited="OnPointerExited">
+            <Grid>
+                <!-- Collapsed pill -->
+                <Grid x:Name="CollapsedPanel" Height="42" Padding="16,0" Tapped="OnCollapsedTapped">
+                    <StackPanel x:Name="ConnectionCollapsed" Orientation="Horizontal" Spacing="10" VerticalAlignment="Center" HorizontalAlignment="Center">
+                        <Border Width="22" Height="22" CornerRadius="7" Background="#14FFFFFF" BorderBrush="#22FFFFFF" BorderThickness="1">
+                            <Image Source="ms-appx:///Assets/Providers/t3code.svg" Width="16" Height="16" HorizontalAlignment="Center" VerticalAlignment="Center" />
+                        </Border>
+                        <TextBlock Text="{x:Bind ViewModel.CollapsedStatusText, Mode=OneWay}" FontSize="13" FontWeight="SemiBold" Foreground="{StaticResource PrimaryTextBrush}" VerticalAlignment="Center" />
+                        <Ellipse Width="7" Height="7" Fill="{x:Bind ViewModel.ConnectionStatusBrush, Mode=OneWay}" VerticalAlignment="Center" />
+                    </StackPanel>
+                    <StackPanel x:Name="SessionsCollapsed" Orientation="Horizontal" Spacing="0" VerticalAlignment="Center" HorizontalAlignment="Center" Visibility="Collapsed">
+                        <ItemsControl ItemsSource="{x:Bind ViewModel.CollapsedSessions, Mode=OneWay}">
+                            <ItemsControl.ItemsPanel>
+                                <ItemsPanelTemplate>
+                                    <StackPanel Orientation="Horizontal" />
+                                </ItemsPanelTemplate>
+                            </ItemsControl.ItemsPanel>
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate x:DataType="vm:SessionItem">
+                                    <StackPanel Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+                                        <Border Width="22" Height="22" CornerRadius="7" Background="#14FFFFFF" BorderBrush="#22FFFFFF" BorderThickness="1">
+                                            <Image Source="{x:Bind LogoUri}" Width="14" Height="14" HorizontalAlignment="Center" VerticalAlignment="Center" />
+                                        </Border>
+                                        <TextBlock Text="{x:Bind CollapsedLabel}" FontSize="13" MaxWidth="220" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" ToolTipService.ToolTip="{x:Bind Activity}" />
+                                        <Ellipse Width="7" Height="7" Fill="{x:Bind StatusBrush}" VerticalAlignment="Center" />
+                                        <Border Width="{x:Bind DividerWidth}" Height="16" Background="{StaticResource DividerBrush}" Margin="{x:Bind DividerMargin}" VerticalAlignment="Center" />
+                                    </StackPanel>
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+                        <Border x:Name="OverflowChip" Background="{StaticResource BadgeBrush}" BorderBrush="#28FFFFFF" BorderThickness="1" CornerRadius="999" Padding="8,3" Margin="8,0,0,0" VerticalAlignment="Center" Visibility="Collapsed">
+                            <TextBlock x:Name="OverflowText" FontSize="12" FontWeight="SemiBold" Foreground="{StaticResource SecondaryTextBrush}" />
+                        </Border>
+                    </StackPanel>
+                </Grid>
+
+                <!-- Expanded overview -->
+                <Grid x:Name="OverviewPanel" Visibility="Collapsed" Padding="14,14,14,12">
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto"/>
+                        <RowDefinition Height="*"/>
+                        <RowDefinition Height="Auto"/>
+                    </Grid.RowDefinitions>
+                    <Grid Margin="4,0,4,10">
+                        <TextBlock Text="{x:Bind ViewModel.Header, Mode=OneWay}" FontSize="13" FontWeight="SemiBold" />
+                        <TextBlock Text="{x:Bind ViewModel.ConnectionText, Mode=OneWay}" FontSize="11" Foreground="{StaticResource SecondaryTextBrush}" HorizontalAlignment="Right" VerticalAlignment="Center" />
+                    </Grid>
+                    <ScrollViewer Grid.Row="1" MaxHeight="320" VerticalScrollBarVisibility="Auto">
+                        <ItemsControl ItemsSource="{x:Bind ViewModel.Sessions, Mode=OneWay}">
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate x:DataType="vm:SessionItem">
+                                    <Grid Height="56" Padding="10,6" Background="{StaticResource RowBrush}" CornerRadius="12" Margin="0,0,0,4">
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="30"/>
+                                            <ColumnDefinition Width="*"/>
+                                            <ColumnDefinition Width="Auto"/>
+                                            <ColumnDefinition Width="Auto"/>
+                                        </Grid.ColumnDefinitions>
+                                        <Border Width="22" Height="22" CornerRadius="6" Background="#14FFFFFF" BorderBrush="#22FFFFFF" BorderThickness="1" VerticalAlignment="Center">
+                                            <Image Source="{x:Bind LogoUri}" Width="14" Height="14" HorizontalAlignment="Center" VerticalAlignment="Center" />
+                                        </Border>
+                                        <StackPanel Grid.Column="1" Spacing="1" VerticalAlignment="Center" Margin="8,0,8,0">
+                                            <TextBlock Text="{x:Bind Title}" FontSize="13" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" />
+                                            <TextBlock Text="{x:Bind Activity}" FontSize="12" Foreground="{StaticResource SecondaryTextBrush}" TextTrimming="CharacterEllipsis" />
+                                        </StackPanel>
+                                        <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="8" Margin="8,0" VerticalAlignment="Center">
+                                            <TextBlock Text="{x:Bind Elapsed}" FontSize="11" FontFamily="JetBrains Mono" Foreground="{StaticResource SecondaryTextBrush}" VerticalAlignment="Center" />
+                                            <Ellipse Width="7" Height="7" Fill="{x:Bind StatusBrush}" VerticalAlignment="Center" />
+                                        </StackPanel>
+                                        <Button Grid.Column="3" Content="{x:Bind ActionLabel}" Tag="{x:Bind}" Style="{StaticResource NotchButton}" Click="OnOpenSession" VerticalAlignment="Center" />
+                                    </Grid>
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+                    </ScrollViewer>
+                    <Button Grid.Row="2" Content="Open T3 Code" HorizontalAlignment="Right" Margin="0,10,0,0" Style="{StaticResource NotchButton}" Click="OnOpenT3Code" />
+                </Grid>
+
+                <!-- Attention -->
+                <Grid x:Name="AttentionPanel" Visibility="Collapsed" Padding="18,14,18,16">
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto"/>
+                        <RowDefinition Height="Auto"/>
+                        <RowDefinition Height="Auto"/>
+                        <RowDefinition Height="Auto"/>
+                    </Grid.RowDefinitions>
+                    <StackPanel Orientation="Horizontal" Spacing="9">
+                        <Border Width="24" Height="24" CornerRadius="7" Background="#14FFFFFF" BorderBrush="#22FFFFFF" BorderThickness="1">
+                            <Image x:Name="AttentionLogo" Width="14" Height="14" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                        </Border>
+                        <TextBlock x:Name="AttentionHeading" FontSize="14" FontWeight="SemiBold" VerticalAlignment="Center"/>
+                    </StackPanel>
+                    <TextBlock x:Name="AttentionTitle" Grid.Row="1" FontSize="13" Margin="0,12,0,0" TextWrapping="Wrap"/>
+                    <TextBlock x:Name="AttentionSummary" Grid.Row="2" FontSize="12" Foreground="{StaticResource SecondaryTextBrush}" Margin="0,7,0,0" TextWrapping="Wrap"/>
+                    <StackPanel Grid.Row="3" Orientation="Horizontal" Spacing="8" HorizontalAlignment="Right" Margin="0,14,0,0">
+                        <Button Content="Dismiss" Style="{StaticResource NotchButton}" Click="OnDismiss"/>
+                        <Button Content="Open in T3 Code" Style="{StaticResource NotchButton}" Click="OnOpenSelected"/>
+                    </StackPanel>
+                </Grid>
+            </Grid>
+        </Border>
+    </Grid>
+</Window>

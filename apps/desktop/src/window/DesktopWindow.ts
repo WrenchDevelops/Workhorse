@@ -96,7 +96,7 @@ function getIconOption(
 }
 
 function getInitialWindowBackgroundColor(shouldUseDarkColors: boolean): string {
-  return shouldUseDarkColors ? "#0a0a0a" : "#ffffff";
+  return shouldUseDarkColors ? "#1f1f1e" : "#f2e9d7";
 }
 
 // A self-contained "Connecting to WSL" splash, shown immediately in wsl-only
@@ -104,10 +104,9 @@ function getInitialWindowBackgroundColor(shouldUseDarkColors: boolean): string {
 // a data URL so it needs no bundled asset and no backend — pure CSS, no JS.
 function buildConnectingSplashDataUrl(shouldUseDarkColors: boolean): string {
   const background = getInitialWindowBackgroundColor(shouldUseDarkColors);
-  const label = shouldUseDarkColors ? "#9ca3af" : "#6b7280";
-  const accent = shouldUseDarkColors ? "#f8fafc" : "#1f2937";
-  const track = shouldUseDarkColors ? "rgba(248,250,252,0.18)" : "rgba(31,41,55,0.18)";
-  const html = `<!doctype html><html><head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'"><style>html,body{margin:0;height:100%}body{background:${background};color:${label};font-family:system-ui,-apple-system,'Segoe UI',sans-serif;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:18px;-webkit-user-select:none;user-select:none;-webkit-app-region:drag}.spinner{width:26px;height:26px;border:3px solid ${track};border-top-color:${accent};border-radius:50%;animation:spin .8s linear infinite}.label{font-size:13px}@keyframes spin{to{transform:rotate(360deg)}}</style></head><body><div class="spinner"></div><div class="label">Connecting to WSL…</div></body></html>`;
+  const label = shouldUseDarkColors ? "#c3c295" : "#373734";
+  const ball = "#da7757";
+  const html = `<!doctype html><html><head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'"><style>html,body{margin:0;height:100%}body{background:${background};color:${label};font-family:system-ui,-apple-system,'Segoe UI',sans-serif;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:18px;-webkit-user-select:none;user-select:none;-webkit-app-region:drag}.loader{display:flex;align-items:center;justify-content:center;gap:10px;height:28px}.loader span{display:block;width:10px;height:10px;border-radius:999px;background:${ball};opacity:.28;transform:translateX(-28px) scale(.72);animation:boot-ball 1.35s cubic-bezier(.45,.05,.25,1) infinite}.loader span:nth-child(1){animation-delay:0s}.loader span:nth-child(2){animation-delay:.12s}.loader span:nth-child(3){animation-delay:.24s}.loader span:nth-child(4){animation-delay:.36s}.loader span:nth-child(5){animation-delay:.48s}.label{font-size:13px;opacity:.85}@keyframes boot-ball{0%{opacity:.2;transform:translateX(-34px) scale(.65)}35%{opacity:1;transform:translateX(0) scale(1)}70%{opacity:.55;transform:translateX(28px) scale(.82)}100%{opacity:.15;transform:translateX(40px) scale(.6)}}@media (prefers-reduced-motion:reduce){.loader span{animation:none;opacity:.7;transform:none}.loader span:nth-child(odd){opacity:.4}}</style></head><body><div class="loader" aria-hidden="true"><span></span><span></span><span></span><span></span><span></span></div><div class="label">Connecting to WSL…</div></body></html>`;
   return `data:text/html;charset=utf-8,${encodeURIComponent(html)}`;
 }
 
@@ -457,8 +456,19 @@ export const make = Effect.gen(function* () {
     });
 
     const revealSubscribers: RevealSubscription[] = [(fire) => window.once("ready-to-show", fire)];
-    if (environment.platform === "linux") {
+    // Linux and Windows can miss ready-to-show for custom-protocol loads; fall
+    // back to did-finish-load so the main window is not left permanently hidden.
+    if (environment.platform === "linux" || environment.platform === "win32") {
       revealSubscribers.push((fire) => window.webContents.once("did-finish-load", fire));
+    }
+    // Windows has additionally been observed to miss both events entirely in
+    // development (custom protocol + Vite). Guarantee a reveal so launching the
+    // desktop app always produces a visible window.
+    if (environment.platform === "win32") {
+      revealSubscribers.push((fire) => {
+        const timer = setTimeout(fire, 1_500);
+        window.once("closed", () => clearTimeout(timer));
+      });
     }
     bindFirstRevealTrigger(revealSubscribers, () => {
       // Reveal the real window, then close the connecting splash (if any) so the
@@ -466,10 +476,28 @@ export const make = Effect.gen(function* () {
       void runPromise(Effect.andThen(electronWindow.reveal(window), dismissConnectingSplash));
     });
 
-    loadApplication();
     if (environment.isDevelopment) {
-      window.webContents.openDevTools({ mode: "detach" });
+      // Detached DevTools keeps a separate window; focusing it while the main
+      // window is minimized makes Windows flash the taskbar for attention.
+      // Open on demand via View → Toggle Developer Tools instead.
+      if (process.env.T3_DESKTOP_OPEN_DEVTOOLS === "1") {
+        window.webContents.openDevTools({ mode: "right" });
+      }
     }
+
+    // Clear any urgency flash if something focuses the window while minimized.
+    window.on("minimize", () => {
+      if (!window.isDestroyed()) {
+        window.flashFrame(false);
+      }
+    });
+    window.on("hide", () => {
+      if (!window.isDestroyed()) {
+        window.flashFrame(false);
+      }
+    });
+
+    loadApplication();
 
     window.on("closed", () => {
       clearDevelopmentLoadRetry();

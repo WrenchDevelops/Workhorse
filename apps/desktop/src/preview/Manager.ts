@@ -28,7 +28,7 @@ import type {
 import { HostProcessPlatform } from "@t3tools/shared/hostProcess";
 import { normalizePreviewUrl } from "@t3tools/shared/preview";
 import {
-  type BrowserWindow,
+  BrowserWindow,
   type Session,
   clipboard,
   nativeImage,
@@ -1643,7 +1643,18 @@ const makeNativeOperations = Effect.fn("PreviewManager.makeOperations")(function
             wc.ipc.on(ELEMENT_PICKED_CHANNEL, onMessage);
             wc.once("destroyed", onDestroyed);
             wc.once("did-start-navigation", onNavigated);
-            if (!wc.isFocused()) wc.focus();
+            if (!wc.isFocused()) {
+              const owner = BrowserWindow.fromWebContents(wc);
+              // Focusing a guest while the main window is minimized flashes the
+              // Windows taskbar instead of restoring the window.
+              if (
+                !owner ||
+                owner.isDestroyed() ||
+                (owner.isFocused() && !owner.isMinimized() && owner.isVisible())
+              ) {
+                wc.focus();
+              }
+            }
             wc.send(START_PICK_CHANNEL, annotationTheme);
           });
           yield* Ref.update(pickSessionsRef, (sessions) =>
